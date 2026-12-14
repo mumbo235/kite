@@ -3,6 +3,7 @@ import { S, api, $, h, esc, activeTab, setOverlay } from './main.js'
 import { icon } from './icons.js'
 import { fixBrokenFavicons } from './tabs.js'
 import { bookmarkPick, bookmarkBoxOpen, closeBookmarkBox } from './bookmarksbar.js'
+import { passwordPick, passwordBoxOpen, closePasswordBox } from './passwords.js'
 
 const BUTTONS = {
   back: { icon: 'back', title: 'Back', action: 'back' },
@@ -525,6 +526,7 @@ function drawSuggestions(fresh) {
 window.kite.on('popup-pick', ({ index, newTab }) => {
   if (typeof index === 'string') {
     if (bookmarkBoxOpen()) return bookmarkPick(index)
+    if (passwordBoxOpen()) return passwordPick(index)
     return index.startsWith('shield:') ? shieldAction(index.slice(7)) : downloadAction(index)
   }
   const s = suggestions[index]
@@ -669,12 +671,14 @@ window.kite.on('popup-closed', () => {
   shOpen = false
   shAnchor?.classList.remove('on')
   closeBookmarkBox(true)
+  closePasswordBox(true)
 })
 // clicking anywhere else in the browser UI, or Escape, closes them
 document.addEventListener('mousedown', (e) => {
   if (dlOpen && !e.target.closest('[data-tb="downloads"]')) closeDownloads()
   if (shOpen && !e.target.closest('[data-tb="shield"]')) closeShield()
   if (bookmarkBoxOpen() && !e.target.closest('[data-tb="bookmark"]')) closeBookmarkBox()
+  if (passwordBoxOpen()) closePasswordBox()
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && dlOpen) closeDownloads()

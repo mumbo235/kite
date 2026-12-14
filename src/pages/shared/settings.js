@@ -57,6 +57,7 @@ const SECTIONS = [
   { id: 'search', title: 'Search', icon: 'search', desc: 'Search engines and address bar suggestions.', render: search },
   { id: 'browsing', title: 'Websites & startup', icon: 'globe', desc: 'What opens at launch, default zoom and text size, and your own site styles.', render: browsing },
   { id: 'privacy', title: 'Privacy & security', icon: 'shield', desc: 'Ad blocking, tracking and site data.', render: privacy },
+  { id: 'passwords', title: 'Passwords', icon: 'key', desc: 'Sign-ins Kite saves for you and fills in on websites.', render: passwordsSection },
   { id: 'performance', title: 'Performance', icon: 'gauge', desc: 'Keep Kite light: RAM and CPU limits and sleeping tabs.', render: performance },
   { group: 'Controls' },
   { id: 'keys', title: 'Keyboard & mouse', icon: 'command', desc: 'Shortcuts and mouse gestures.', render: keys },
@@ -67,7 +68,7 @@ const SECTIONS = [
 ]
 const PAGES = SECTIONS.filter((x) => x.id)
 // older links (#ai, #shortcuts...) still land in the right place
-const ALIAS = { ai: 'panels', styles: 'browsing', shortcuts: 'keys', gestures: 'keys', about: 'profiles' }
+const ALIAS = { logins: 'passwords', ai: 'panels', styles: 'browsing', shortcuts: 'keys', gestures: 'keys', about: 'profiles' }
 const pick = (id) => (PAGES.some((x) => x.id === (ALIAS[id] || id)) ? ALIAS[id] || id : 'appearance')
 
 let current = pick((location.hash || '#appearance').slice(1))
@@ -662,6 +663,146 @@ async function privacy() {
   )
 }
 
+// ---------- Passwords ----------
+const errText = (e) => String(e?.message || e).replace(/^Error invoking remote method 'wz': (Error: )?/, '')
+let pwEditing = null // id of the login being edited, or 'new'
+async function passwordsSection() {
+  const [st, list, never] = await Promise.all([api.call('passwords.status'), api.call('passwords.list'), api.call('passwords.never')])
+  after.push(() => {
+    const box = $('#pw-list')
+    const search = $('#pw-search')
+    const filter = () => {
+      const q = search.value.trim().toLowerCase()
+      for (const r of box.querySelectorAll('[data-pw]')) r.style.display = !q || r.dataset.find.includes(q) ? '' : 'none'
+    }
+    search.oninput = filter
+    const msg = (t, bad) => {
+      const el = $('#pw-msg')
+      el.textContent = t
+      el.style.color = bad ? 'var(--danger)' : 'var(--success)'
+    }
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-pwact]')
+      if (!b) return
+      const row = b.closest('[data-pw]')
+      const id = row?.dataset.pw
+      const act = b.dataset.pwact
+      if (act === 'show') {
+        const out = row.querySelector('.pw-secret')
+        if (out.dataset.shown) {
+          out.textContent = '••••••••'
+          delete out.dataset.shown
+          b.title = 'Show password'
+        } else {
+          out.textContent = (await api.call('passwords.reveal', id)) ?? '(can’t decrypt)'
+          out.dataset.shown = '1'
+          b.title = 'Hide password'
+        }
+      } else if (act === 'copy') {
+        const pw = await api.call('passwords.reveal', id)
+        if (pw != null) {
+          await navigator.clipboard.writeText(pw)
+          b.innerHTML = icon('check')
+          setTimeout(() => (b.innerHTML = icon('copy')), 1200)
+        }
+      } else if (act === 'edit') {
+        pwEditing = id
+        render()
+      } else if (act === 'delete') {
+        if (!confirm(`Delete the saved password for ${row.dataset.host}?`)) return
+        await api.call('passwords.remove', id)
+        render()
+      } else if (act === 'cancel') {
+        pwEditing = null
+        render()
+      } else if (act === 'save') {
+        const v = (n) => row.querySelector(`[name="${n}"]`)?.value ?? ''
+        try {
+          if (id === 'new') await api.call('passwords.add', { origin: v('origin').trim(), username: v('username').trim(), password: v('password') })
+          else await api.call('passwords.update', id, { username: v('username').trim(), password: v('password') })
+          pwEditing = null
+          render()
+        } catch (err) {
+          row.querySelector('.pw-err').textContent = errText(err)
+        }
+      }
+    }
+    $('#pw-add').onclick = () => {
+      pwEditing = 'new'
+      render().then(() => $('[data-pw="new"] [name="origin"]')?.focus())
+    }
+    for (const b of document.querySelectorAll('[data-never-rm]')) b.onclick = () => api.call('passwords.removeNever', b.dataset.neverRm).then(render)
+    $('#pw-import').onclick = async () => {
+      try {
+        const r = await api.call('passwords.import')
+        if (r) {
+          await render()
+          msg(`Imported ${r.added} password${r.added === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} rows skipped)` : ''}.`)
+        }
+      } catch (err) {
+        msg(errText(err), true)
+      }
+    }
+    $('#pw-export').onclick = async () => {
+      if (!confirm('The exported file holds your passwords in plain text. Anyone who can open the file can read them. Export anyway?')) return
+      const f = await api.call('passwords.export')
+      if (f) msg('Saved to ' + f)
+    }
+  })
+  const warn = !st.available
+    ? `<div class="hint" style="color:var(--danger)">${icon('alert')} Kite can’t reach this computer’s keychain, so it can’t save passwords safely. On Linux, install and unlock GNOME Keyring or KWallet.</div>`
+    : st.weak
+      ? `<div class="hint" style="color:var(--danger)">${icon('alert')} No keyring was found on this computer, so saved passwords are only lightly scrambled, not truly encrypted. Installing GNOME Keyring or KWallet fixes this for new passwords.</div>`
+      : ''
+  const editRow = (e) =>
+    `<div class="row stack pw-row" data-pw="${esc(e.id)}" data-find="" data-host="${esc(e.host || '')}">
+      <div class="pw-edit">
+        ${e.id === 'new' ? `<input class="input" name="origin" placeholder="Website, e.g. example.com" spellcheck="false">` : `<div class="pw-site">${esc(e.host)}</div>`}
+        <input class="input" name="username" placeholder="Username" value="${esc(e.username || '')}" spellcheck="false" autocomplete="off">
+        <input class="input" name="password" type="password" placeholder="${e.id === 'new' ? 'Password' : 'New password (leave empty to keep)'}" autocomplete="new-password">
+      </div>
+      <div class="btn-row"><span class="pw-err" style="color:var(--danger);font-size:12px;flex:1"></span><button class="btn" data-pwact="cancel">Cancel</button><button class="btn primary" data-pwact="save">Save</button></div>
+    </div>`
+  const viewRow = (e) =>
+    `<div class="row pw-row" data-pw="${esc(e.id)}" data-host="${esc(e.host)}" data-find="${esc((e.host + ' ' + e.username).toLowerCase())}">
+      <img class="pw-fav" src="kite://favicon/?u=${encodeURIComponent(e.origin)}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="lbl"><div>${esc(e.host)}</div><div class="d">${esc(e.username || '(no username)')}</div></div>
+      <span class="pw-secret">••••••••</span>
+      <div class="pw-btns">
+        <button class="btn ghost" data-pwact="show" title="Show password">${icon('eye')}</button>
+        <button class="btn ghost" data-pwact="copy" title="Copy password">${icon('copy')}</button>
+        <button class="btn ghost" data-pwact="edit" title="Edit">${icon('edit')}</button>
+        <button class="btn ghost danger" data-pwact="delete" title="Delete">${icon('trash')}</button>
+      </div>
+    </div>`
+  const rows = list.map((e) => (pwEditing === e.id ? editRow(e) : viewRow(e))).join('')
+  return (
+    `<style>
+      .pw-row .lbl { flex: 1; min-width: 0; }
+      .pw-row .lbl > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pw-fav { width: 18px; height: 18px; border-radius: 4px; flex: none; }
+      .pw-secret { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+      .pw-btns { display: flex; gap: 2px; }
+      .pw-btns .btn { padding: 0 7px; }
+      .pw-edit { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: center; }
+      .pw-site { font-weight: 500; }
+    </style>` +
+    group('Saving', warn + row('Offer to save passwords', 'Asks after you sign in to a site, and suggests saved sign-ins when you click a username or password box. Passwords are encrypted with your computer’s keychain.', toggle('savePasswords'))) +
+    group(
+      `Saved passwords (${list.length})`,
+      `<div class="row"><input class="input" id="pw-search" placeholder="Search passwords" spellcheck="false" style="flex:1"><button class="btn" id="pw-add" ${st.available ? '' : 'disabled'}>${icon('plus')} Add</button></div>` +
+        `<div id="pw-list">${pwEditing === 'new' ? editRow({ id: 'new' }) : ''}${rows || (pwEditing === 'new' ? '' : '<div class="hint">No saved passwords yet. Sign in to a website and Kite will offer to save it.</div>')}</div>`
+    ) +
+    group('Never saved', row('Sites you said “Never” to', '', `<div class="chip-list" style="max-width:420px;justify-content:flex-end">${never.map((o) => `<span class="chip">${esc(o.replace(/^https?:\/\//, ''))}<button data-never-rm="${esc(o)}" title="Remove">${icon('x')}</button></span>`).join('') || '<span class="muted">None</span>'}</div>`)) +
+    group(
+      'Import & export',
+      row('Import passwords', 'A CSV file exported from Chrome, Edge, Brave, Firefox, Bitwarden or 1Password.', `<button class="btn" id="pw-import" ${st.available ? '' : 'disabled'}>${icon('download')} Import CSV…</button>`) +
+        row('Export passwords', 'Saves every password to a CSV file in plain text.', `<button class="btn" id="pw-export">Export CSV…</button>`) +
+        `<div class="hint" id="pw-msg"></div>`
+    )
+  )
+}
+
 // ---------- Site styles ----------
 function styles() {
   after.push(() => {
@@ -769,7 +910,7 @@ async function importSection() {
       row('Import bookmarks file', 'An HTML file exported from any browser (Chrome, Firefox, Safari, Edge…).', `<span id="imp-html-result" style="font-size:12px;max-width:260px;text-align:right"></span><button class="btn" id="imp-html">Choose file…</button>`) +
         row('Export bookmarks', 'Save Kite’s bookmarks as an HTML file other browsers can import.', `<span id="exp-html-result" class="muted" style="font-size:12px;max-width:260px;text-align:right"></span><button class="btn" id="exp-html">Export…</button>`)
     ) +
-    `<p class="hint" style="padding:0 4px">Saved passwords can’t be imported, because other browsers encrypt them. A password manager extension such as Bitwarden can carry them over.</p>`
+    `<p class="hint" style="padding:0 4px">Saved passwords can’t be read straight from other browsers, because they encrypt them. Export them as a CSV file from that browser (or from Bitwarden, 1Password…) and import it under <a href="#passwords">Passwords</a>.</p>`
   )
 }
 
@@ -824,6 +965,13 @@ async function about() {
 // Re-render when settings change elsewhere, unless the user is typing here.
 onSettings((ns) => {
   S = ns
+  const active = document.activeElement
+  if (active && active.closest?.('main') && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return
+  render()
+})
+// a password saved from a website while this page is open
+api.on('passwords:changed', () => {
+  if (current !== 'passwords' || pwEditing || $('#filter').value) return
   const active = document.activeElement
   if (active && active.closest?.('main') && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return
   render()

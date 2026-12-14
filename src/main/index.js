@@ -17,6 +17,7 @@ const { Backgrounds } = require('./backgrounds')
 const { Favicons } = require('./favicons')
 const { Performance } = require('./performance')
 const { SessionCookies } = require('./sessioncookies')
+const { Passwords } = require('./passwords')
 
 app.setName('Kite')
 // Testing aid: run a fully separate instance with its own data folder.
@@ -208,6 +209,7 @@ app.whenReady().then(async () => {
   ctx.downloads.attach(ctx.panelSession)
   ctx.adblock = new AdBlock(ctx)
   ctx.extensions = new Extensions(ctx)
+  ctx.passwords = new Passwords(ctx)
 
   ctx.isBookmarked = (url) => !!url && ctx.data.get('bookmarks').some((b) => b.url === url)
   // The star / Ctrl+D asks where to save it (bookmarks bar or a folder);

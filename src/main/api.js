@@ -106,6 +106,19 @@ function registerApi(ctx) {
     // bookmarks
     'bookmarks.toggle': (url, title) => ctx.toggleBookmark(url, title),
 
+    // saved passwords (only the browser UI and kite://settings may call these)
+    'passwords.status': () => ctx.passwords.status(),
+    'passwords.list': () => ctx.passwords.list(),
+    'passwords.never': () => ctx.passwords.never(),
+    'passwords.reveal': (id) => ctx.passwords.reveal(id),
+    'passwords.add': (entry) => ctx.passwords.add(entry || {}),
+    'passwords.update': (id, patch) => ctx.passwords.update(id, patch),
+    'passwords.remove': (id) => ctx.passwords.remove(id),
+    'passwords.removeNever': (origin) => ctx.passwords.removeNever(origin),
+    'passwords.answer': (choice, username) => ctx.passwords.answer(choice, username),
+    'passwords.import': () => ctx.passwords.importCsv(),
+    'passwords.export': () => ctx.passwords.exportCsv(),
+
     // downloads
     'downloads.list': () => ctx.downloads.list(),
     'downloads.open': (id) => ctx.downloads.open(id),
@@ -241,6 +254,8 @@ function registerApi(ctx) {
 
   ipcMain.handle('wz', async (event, method, ...args) => {
     if (!trusted(ctx, event)) throw new Error('Not allowed')
+    // passwords: only the browser UI and the settings page, never other kite:// pages
+    if (String(method).startsWith('passwords.') && event.sender !== ctx.browser?.ui?.webContents && !/^kite:\/\/settings\b/.test(event.senderFrame?.url || '')) throw new Error('Not allowed')
     const fn = methods[method]
     if (!fn) throw new Error('Unknown method ' + method)
     return fn(...args)
@@ -270,7 +285,7 @@ function registerApi(ctx) {
     if (event.sender === b().popup?.webContents) b().sizePopup(Number(height) || 0)
   })
   ipcMain.on('wz:page-config', (event) => {
-    event.returnValue = { gestures: !!ctx.settings.data.gestures }
+    event.returnValue = { gestures: !!ctx.settings.data.gestures, passwords: ctx.settings.data.savePasswords !== false }
   })
 }
 
