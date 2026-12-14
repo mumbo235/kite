@@ -7,6 +7,12 @@ const { toURL, isInternal, hostOf, searchURL } = require('./urls')
 // A view's webContents disappears once the window has closed
 const dead = (v) => !v || !v.webContents || v.webContents.isDestroyed()
 
+// Split view geometry (CSS px). The UI draws the divider in the gap between
+// the two pages and a strip above them that marks the active pane.
+const SPLIT_GAP = 8
+const SPLIT_BAR = 3
+const SPLIT_MIN = 220 // narrowest a pane may get
+
 const UI_PRELOAD = path.join(__dirname, '../preload/ui.js')
 const PAGE_PRELOAD = path.join(__dirname, '../preload/page.js')
 const UI_HTML = path.join(__dirname, '../renderer/index.html')
@@ -42,6 +48,10 @@ class Browser {
     this.emitTimer = null
     this.workspace = ctx.data.get('session').workspace || 'default'
     this.panelHiddenAt = new Map() // panel key -> when it was closed
+    // Split view: two tabs side by side. `left`/`right` are tab ids, `ratio`
+    // is the left pane's share of the width. It shows whenever either tab is
+    // the active one; picking any other tab shows that tab on its own.
+    this.split = null
     // Free memory nothing is using: closed side panels and background
     // kite:// pages (new tab, settings...) that reload instantly anyway.
     this.janitor = setInterval(() => this.tidy(), 20000)
@@ -68,7 +78,7 @@ class Browser {
       }
     }
     for (const t of this.tabs.values()) {
-      if (!t.view || t.id === this.activeId || t.wc.isDestroyed()) continue
+      if (!t.view || t.id === this.activeId || this.splitShowing(t.id) || t.wc.isDestroyed()) continue
       if (isInternal(t.wc.getURL()) && now - (t.hiddenAt || now) > 60000) this.sleep(t.id)
     }
   }
@@ -187,6 +197,7 @@ class Browser {
       workspace: this.workspace,
       workspaces: this.ctx.data.get('workspaces'),
       panel: this.activePanel,
+      split: this.split && { ...this.split, showing: this.splitShowing(), gap: SPLIT_GAP, bar: SPLIT_BAR },
     }
   }
 
@@ -331,6 +342,12 @@ class Browser {
     })
     wc.on('focus', () => {
       this.dismissDropdown()
+      if (tab.id !== this.activeId && this.splitShowing(tab.id)) {
+        this.activeId = tab.id
+        tab.lastActive = Date.now()
+        this.ctx.extensions?.selectTab(tab.wc)
+        this.emitTabs()
+      }
       if (tab.holdAddressFocusUntil > Date.now() && tab.id === this.activeId && !this.overlay) this.focusAddress()
     })
     wc.on('dom-ready', () => {
@@ -398,10 +415,18 @@ class Browser {
     if (tab.workspace !== this.workspace) this.setWorkspace(tab.workspace, { noActivate: true })
     const prev = this.tabs.get(this.activeId)
     if (prev && prev !== tab) prev.hiddenAt = Date.now()
+    const prevPartner = this.tabs.get(this.splitPartner(this.activeId))
+    if (prevPartner && prevPartner !== tab) prevPartner.hiddenAt = Date.now()
     this.activeId = id
     tab.lastActive = Date.now()
     if (tab.frozen) this.ctx.perf?.unfreeze(tab)
     this.ensureView(tab)
+    // the other half of a split comes back with it
+    const partner = this.tabs.get(this.splitPartner(id))
+    if (partner) {
+      if (partner.frozen) this.ctx.perf?.unfreeze(partner)
+      this.ensureView(partner)
+    }
     this.ctx.perf?.boost(tab)
     this.ctx.extensions?.selectTab(tab.wc)
     this.layout()
@@ -437,6 +462,9 @@ class Browser {
       this.closed.push({ url: tab.wc ? tab.wc.getURL() : tab.url, title: tab.title, workspace: tab.workspace, index: idx })
       if (this.closed.length > 25) this.closed.shift()
     }
+    // closing one side ends the split; the other tab takes the active slot
+    const partner = this.splitPartner(id)
+    if (partner) this.split = null
     this.tabs.delete(id)
     this.order.splice(idx, 1)
     if (tab.view) {
@@ -449,7 +477,7 @@ class Browser {
       // prefer the opener, then the neighbour to the right, then left
       const opener = tab.openerId && this.tabs.has(tab.openerId) ? tab.openerId : null
       const right = this.order.slice(idx).find((i) => this.tabs.get(i).workspace === this.workspace)
-      const next = opener || right || sameWs[sameWs.length - 1]
+      const next = partner || opener || right || sameWs[sameWs.length - 1]
       this.activeId = null
       if (next) this.activate(next)
       else if (this.win) this.newTab()
@@ -513,7 +541,7 @@ class Browser {
 
   sleep(id) {
     const t = this.tabs.get(id)
-    if (!t || !t.view || t.id === this.activeId) return
+    if (!t || !t.view || t.id === this.activeId || this.splitShowing(id)) return
     t.url = t.wc.getURL()
     t.frozen = false
     this.win.contentView.removeChildView(t.view)
@@ -548,6 +576,7 @@ class Browser {
   moveToWorkspace(id, wsId) {
     const t = this.tabs.get(id)
     if (!t) return
+    if (this.splitPartner(id)) this.split = null
     t.workspace = wsId
     if (id === this.activeId) {
       this.activeId = null
@@ -685,6 +714,113 @@ class Browser {
     if (this.activePanel === key) this.activePanel = null
   }
 
+  // ---------- split view ----------
+  splitPartner(id) {
+    const s = this.split
+    if (!s) return null
+    return s.left === id ? s.right : s.right === id ? s.left : null
+  }
+
+  // Is the split on screen (one of its tabs is active)? With an id: is that
+  // tab one of the two showing?
+  splitShowing(id) {
+    const s = this.split
+    if (!s || (this.activeId !== s.left && this.activeId !== s.right)) return false
+    return id == null || id === s.left || id === s.right
+  }
+
+  splitRects() {
+    const c = this.contentBounds
+    const s = this.split
+    const usable = Math.max(0, c.width - SPLIT_GAP)
+    const lw = Math.round(clampRatio(s.ratio, c.width) * usable)
+    const y = c.y + SPLIT_BAR
+    const h = Math.max(0, c.height - SPLIT_BAR)
+    return {
+      [s.left]: { x: c.x, y, width: lw, height: h },
+      [s.right]: { x: c.x + lw + SPLIT_GAP, y, width: usable - lw, height: h },
+    }
+  }
+
+  // Show tab `otherId` next to tab `id` (the active tab by default). Without
+  // `otherId`, pairs it with the tab you used most recently.
+  splitWith(otherId, id = this.activeId) {
+    const a = this.tabs.get(id)
+    if (!a) return
+    if (otherId == null || otherId === id) {
+      const recent = this.visibleTabs()
+        .filter((i) => i !== id)
+        .map((i) => this.tabs.get(i))
+        .sort((x, y) => y.lastActive - x.lastActive)[0]
+      otherId = recent ? recent.id : this.newTab(null, { active: false, index: this.order.indexOf(id) + 1 }).id
+    }
+    const b = this.tabs.get(otherId)
+    if (!b) return
+    if (b.workspace !== a.workspace) b.workspace = a.workspace
+    this.split = { left: id, right: otherId, ratio: this.split?.ratio || 0.5 }
+    this.ensureView(b)
+    if (b.frozen) this.ctx.perf?.unfreeze(b)
+    this.activate(id)
+  }
+
+  unsplit() {
+    if (!this.split) return
+    const keep = this.activeId
+    const other = this.splitPartner(keep)
+    this.split = null
+    if (other) this.tabs.get(other).hiddenAt = Date.now()
+    this.layout()
+    this.emitTabs()
+  }
+
+  toggleSplit(id) {
+    if (this.splitShowing()) this.unsplit()
+    else this.splitWith(null, id ?? this.activeId)
+  }
+
+  swapSplit() {
+    const s = this.split
+    if (!s) return
+    this.split = { ...s, left: s.right, right: s.left }
+    this.layout()
+    this.emitTabs()
+  }
+
+  // While you drag the divider the UI shows screenshots in place of the two
+  // pages (native views would swallow the mouse), so take them off screen.
+  async startSplitDrag() {
+    if (!this.splitShowing()) return null
+    const grab = async (view) => {
+      if (!view || !view.getVisible()) return null
+      try {
+        const img = await view.webContents.capturePage()
+        return img.isEmpty() ? null : { src: 'data:image/jpeg;base64,' + img.toJPEG(85).toString('base64') }
+      } catch {
+        return null
+      }
+    }
+    const split = await this.captureSplit(grab)
+    this.splitDragging = true
+    this.layout()
+    clearTimeout(this.splitDragTimer)
+    this.splitDragTimer = setTimeout(() => this.endSplitDrag(), 30000) // safety net
+    return split
+  }
+
+  endSplitDrag(ratio) {
+    clearTimeout(this.splitDragTimer)
+    this.splitDragging = false
+    if (ratio != null) this.setSplitRatio(ratio)
+    else this.layout()
+  }
+
+  setSplitRatio(ratio) {
+    if (!this.split || !Number.isFinite(ratio)) return
+    this.split.ratio = clampRatio(ratio, this.contentBounds.width)
+    this.layout()
+    this.emitTabs()
+  }
+
   // ---------- layout ----------
   // Slide the active page from one rectangle to another in step with the UI's
   // sidebar/panel animation. Only its position changes per frame (cheap); its
@@ -693,6 +829,8 @@ class Browser {
     const tab = this.active()
     clearInterval(this.animTimer)
     if (!tab?.view || this.htmlFullscreen || !this.win) return
+    // two pages can't slide as one; they jump to their new size at the end
+    if (this.splitShowing()) return
     const ease = cubicBezier(0.16, 1, 0.3, 1)
     const width = Math.round(Math.max(from.width, to.width))
     const height = Math.round(Math.max(from.height, to.height))
@@ -842,9 +980,14 @@ class Browser {
     if (!this.win) return
     const active = this.active()
     const { width, height } = this.win.getContentBounds()
+    const split = !this.htmlFullscreen && this.splitShowing() ? this.splitRects() : null
     for (const t of this.tabs.values()) {
       if (!t.view) continue
-      if (t === active) {
+      if (split && split[t.id]) {
+        t.view.setBounds(split[t.id])
+        t.view.setBorderRadius(0)
+        t.view.setVisible(!this.frozen && !this.splitDragging && this.contentBounds.width > 0)
+      } else if (t === active) {
         if (this.htmlFullscreen === t) {
           this.win.contentView.addChildView(t.view)
           t.view.setBounds({ x: 0, y: 0, width, height })
@@ -882,7 +1025,21 @@ class Browser {
       }
     }
     const [page, panel] = await Promise.all([grab(this.active()?.view), grab(this.panelView())])
-    return { page, panel }
+    return { page, panel, split: await this.captureSplit(grab) }
+  }
+
+  // Screenshots of both split panes, with where they sit inside the page area.
+  async captureSplit(grab) {
+    if (!this.splitShowing()) return null
+    const rects = this.splitRects()
+    const c = this.contentBounds
+    const side = async (id) => {
+      const shot = await grab(this.tabs.get(id)?.view)
+      const r = rects[id]
+      return shot && { ...shot, x: r.x - c.x, y: r.y - c.y, width: r.width, height: r.height }
+    }
+    const [left, right] = await Promise.all([side(this.split.left), side(this.split.right)])
+    return { left, right }
   }
 
   async freeze() {
@@ -900,12 +1057,12 @@ class Browser {
       }
     }
     const tab = this.active()
-    const [page, panel] = await Promise.all([grab(tab?.view), grab(this.panelView())])
+    const [page, panel, split] = await Promise.all([grab(tab?.view), grab(this.panelView()), this.captureSplit(grab)])
     this.frozen = true
     this.layout()
     clearTimeout(this.thawTimer)
     this.thawTimer = setTimeout(() => this.thaw(), 2000) // safety net
-    return { page, panel }
+    return { page, panel, split }
   }
 
   thaw() {
@@ -1001,6 +1158,13 @@ function cubicBezier(x1, y1, x2, y2) {
     }
     return sy(Math.min(1, Math.max(0, t)))
   }
+}
+
+// Keep both panes at least SPLIT_MIN wide (when the window allows it).
+function clampRatio(r, width) {
+  const usable = width - SPLIT_GAP
+  const min = usable > 2 * SPLIT_MIN ? SPLIT_MIN / usable : 0.5
+  return Math.min(1 - min, Math.max(min, r || 0.5))
 }
 
 function round(r) {

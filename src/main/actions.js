@@ -24,6 +24,13 @@ function defineActions(ctx) {
     ['duplicateTab', 'Duplicate tab', () => b().duplicate()],
     ['pinTab', 'Pin / unpin tab', () => b().togglePin()],
     ['muteTab', 'Mute / unmute tab', () => b().toggleMute()],
+    ['splitView', 'Split view: show two tabs side by side', () => b().toggleSplit()],
+    ['closeSplit', 'Close split view', () => b().unsplit()],
+    ['swapSplit', 'Split view: swap sides', () => b().swapSplit()],
+    ['focusOtherPane', 'Split view: focus other side', () => {
+      const other = b().splitPartner(b().activeId)
+      if (other) b().activate(other)
+    }],
     ['focusAddress', 'Focus address bar', () => b().focusAddress()],
     ['commandPalette', 'Command palette', ui('palette')],
     ['reload', 'Reload', () => b().reload()],

@@ -47,7 +47,7 @@ function tabEl(t, kind) {
     el.addEventListener('animationend', () => el.classList.remove('entering'))
     els.set(key, el)
   }
-  const sig = [t.favicon, t.frozen, t.loading, t.audible, t.muted, t.sleeping, t.pinned, t.id === S.activeId, t.url.startsWith('kite://') ? t.url : ''].join('|')
+  const sig = [t.favicon, t.frozen, t.loading, t.audible, t.muted, t.sleeping, t.pinned, t.id === S.activeId, inSplit(t.id), t.url.startsWith('kite://') ? t.url : ''].join('|')
   const label = title(t)
   if (el._sig === sig && el._label !== label) {
     el._label = label
@@ -59,6 +59,7 @@ function tabEl(t, kind) {
     el._label = label
     el._sig = sig
     el.classList.toggle('active', t.id === S.activeId)
+    el.classList.toggle('in-split', inSplit(t.id))
     el.classList.toggle('sleeping', !!t.sleeping)
     el.classList.toggle('frozen', !!t.frozen)
     el.classList.toggle('pinned', !!t.pinned)
@@ -76,6 +77,7 @@ function tabEl(t, kind) {
 }
 
 let rendered = false
+const inSplit = (id) => !!S.split && (S.split.left === id || S.split.right === id)
 
 function sync(container, list, kind) {
   // FLIP: record old positions

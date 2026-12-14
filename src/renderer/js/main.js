@@ -8,6 +8,7 @@ import { openPalette, toast, prompt } from './overlay.js'
 import { renderPanel, openTool, closeTool } from './panels.js'
 import { renderFindbar, showFind } from './find.js'
 import { renderBookmarksBar, editBookmark, bookmarkDialog } from './bookmarksbar.js'
+import { renderSplit, showSplitSnaps } from './split.js'
 
 const api = window.kite
 export const S = {
@@ -15,6 +16,7 @@ export const S = {
   themes: [],
   tabs: [],
   activeId: null,
+  split: null, // { left, right, ratio, showing, gap, bar } while two tabs share the page area
   workspace: 'default',
   workspaces: [],
   bookmarks: [],
@@ -167,7 +169,8 @@ export function setOverlay(on) {
         .then(async (shots) => {
           if (token !== overlayToken || overlayCount === 0) return
           clearOverlaySnaps()
-          overlaySnaps = [showSnap($('#content'), shots.page), showSnap($('#panel-web'), shots.panel)]
+          const page = shots.split ? showSplitSnaps(shots.split) : [showSnap($('#content'), shots.page)]
+          overlaySnaps = [...page, showSnap($('#panel-web'), shots.panel)]
           await Promise.all(overlaySnaps.map((s) => s?.querySelector('img').decode().catch(() => {})))
           if (token !== overlayToken || overlayCount === 0) return clearOverlaySnaps()
           api.call('layout.overlay', true)
@@ -282,9 +285,10 @@ export const themeExtra = () => ({ workspaceColor: S.workspaces?.find((w) => w.i
 api.on('tabs', (st) => {
   const prevActive = S.activeId
   const prevWs = S.workspace
-  Object.assign(S, { tabs: st.tabs, activeId: st.activeId, workspace: st.workspace, workspaces: st.workspaces })
+  Object.assign(S, { tabs: st.tabs, activeId: st.activeId, split: st.split || null, workspace: st.workspace, workspaces: st.workspaces })
   if (S.settings?.workspaceAccent && prevWs !== S.workspace) applyTheme(S.settings, S.themes, undefined, themeExtra())
   renderTabs()
+  renderSplit()
   updateToolbarState(prevActive !== S.activeId ? 'tab' : false)
   renderSidebar()
 })

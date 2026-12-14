@@ -1865,3 +1865,65 @@ body.measuring #panel {
   display: none;
 }
 
+
+/* ---------------- split view ---------------- */
+/* The two pages are native views; this is what shows around them. */
+#split-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#split-ui[hidden] {
+  display: none;
+}
+.split-bar {
+  position: absolute;
+  top: 0;
+  height: var(--split-bar, 3px);
+  background: var(--border);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.split-bar.active {
+  background: var(--accent);
+}
+.split-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  cursor: col-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.split-divider .grip {
+  width: 3px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background var(--dur) var(--ease), height var(--dur) var(--ease);
+}
+.split-divider:hover .grip,
+body.split-dragging .split-divider .grip {
+  background: var(--accent);
+  height: 56px;
+}
+body.split-dragging,
+body.split-dragging * {
+  cursor: col-resize !important;
+}
+.split-snap {
+  z-index: 1;
+}
+.split-snap img {
+  display: block;
+  max-width: none;
+}
+/* the two tabs sharing the page area */
+.tab.in-split:not(.active) {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
