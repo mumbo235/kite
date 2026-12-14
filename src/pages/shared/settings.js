@@ -10,10 +10,11 @@ let actions = await api.call('actions.list')
 
 // ---------- helpers ----------
 const get = (path) => path.split('.').reduce((o, k) => o?.[k], S)
-async function set(path, value) {
+async function set(path, value, whole) {
   const [top, ...rest] = path.split('.')
   let patch
-  if (!rest.length) patch = { [top]: value }
+  if (whole) patch = whole
+  else if (!rest.length) patch = { [top]: value }
   else {
     const obj = structuredClone(S[top])
     let o = obj
@@ -192,7 +193,8 @@ function appearance() {
         `<div class="swatches">${accents.map((a) => `<button class="swatch ${S.accent === a ? 'on' : ''}" data-accent="${a}" title="${a || 'Theme default'}" style="background:${a || 'conic-gradient(#2563eb,#16a34a,#db2777,#2563eb)'}"></button>`).join('')}<input type="color" id="accent-custom" value="${S.accent || '#2563eb'}" title="Custom color"></div>`
       ) +
         row('Font', 'Used across the browser interface.', select('font', fonts)) +
-        row('Text size', '', range('fontSize', 11, 17, 1, 'px')) +
+        row('Text size', 'Size of tab titles, menus and the address bar.', range('fontSize', 11, 18, 1, 'px')) +
+        row('Icon size', 'Toolbar, sidebar and tool buttons.', seg('iconSize', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])) +
         row('Corner radius', 'Buttons, cards and menus, from sharp to round.', range('radius', 0, 18, 1, 'px')) +
         (/Linux/.test(navigator.platform) ? row('Window corners', 'How round the edges of the Kite window are.', range('windowRadius', 0, 16, 1, 'px')) : '') +
         row('Density', 'Spacing of tabs and lists.', seg('density', [['compact', 'Compact'], ['comfortable', 'Comfortable'], ['spacious', 'Spacious']]))
@@ -254,7 +256,7 @@ function openThemeEditor() {
 }
 
 // ---------- Layout ----------
-const TOOLBAR_LABELS = { back: 'Back', forward: 'Forward', reload: 'Reload', home: 'Home', address: 'Address bar', shield: 'Ad blocker shield', bookmark: 'Bookmark star', extensions: 'Extension buttons', downloads: 'Downloads', palette: 'Command palette', menu: 'Menu' }
+const TOOLBAR_LABELS = { back: 'Back', forward: 'Forward', reload: 'Reload', home: 'Home', address: 'Address bar', shield: 'Ad blocker shield', bookmark: 'Bookmark button', extensions: 'Extension buttons', downloads: 'Downloads', palette: 'Command palette', menu: 'Menu' }
 const TOOL_LABELS = { ai: 'AI chat', bookmarks: 'Bookmarks', history: 'History', downloads: 'Downloads', notes: 'Notes', todo: 'To-do list', performance: 'Performance' }
 
 function sortable(key, labels) {
@@ -302,8 +304,44 @@ function sortable(key, labels) {
   return `<div class="sortable" data-sortable="${key}">${items.map((it) => `<div class="s-item" draggable="true" data-id="${it.id}"><span class="grip">⋮⋮</span><div class="grow">${labels[it.id] || it.id}</div><input type="checkbox" class="switch" ${it.visible ? 'checked' : ''}></div>`).join('')}</div>`
 }
 
+// One-click starting points; every option below can still be changed.
+const PRESETS = {
+  classic: {
+    name: 'Classic',
+    desc: 'Tabs on top, toolbar and bookmarks bar below, like Chrome, Edge and Firefox.',
+    patch: { tabLayout: 'horizontal', sidebarCollapsed: false, sidebarAutoHide: false, compact: false, showBookmarksBar: true, tabShape: 'rounded', tabCloseButton: 'always' },
+  },
+  sidebar: {
+    name: 'Sidebar tabs',
+    desc: 'Kite’s default: a list of tabs on the side, with room for long titles.',
+    patch: { tabLayout: 'vertical', sidebarCollapsed: false, sidebarAutoHide: false, compact: false, showBookmarksBar: true, tabCloseButton: 'hover' },
+  },
+  focus: {
+    name: 'Minimal',
+    desc: 'Address bar moves into the sidebar and the bookmarks bar is hidden, for the most page space.',
+    patch: { tabLayout: 'vertical', sidebarCollapsed: false, sidebarAutoHide: false, compact: true, showBookmarksBar: false, tabCloseButton: 'hover' },
+  },
+}
+const presetOn = (p) => ['tabLayout', 'compact', 'sidebarCollapsed'].every((k) => S[k] === p.patch[k])
+function presetPreview(id) {
+  // tiny sketch of the window: t = tabs, a = address bar, b = bookmarks bar
+  const bar = (cls, extra = '') => `<i class="${cls}" style="${extra}"></i>`
+  if (id === 'classic') return `<div class="lp">${bar('lp-tabs')}${bar('lp-addr')}${bar('lp-bm')}<div class="lp-page"></div></div>`
+  if (id === 'sidebar') return `<div class="lp lp-row"><div class="lp-side">${bar('lp-tab on')}${bar('lp-tab')}${bar('lp-tab')}</div><div class="lp-col">${bar('lp-addr')}${bar('lp-bm')}<div class="lp-page"></div></div></div>`
+  return `<div class="lp lp-row"><div class="lp-side">${bar('lp-addr')}${bar('lp-tab on')}${bar('lp-tab')}</div><div class="lp-col"><div class="lp-page"></div></div></div>`
+}
+
 function layout() {
+  after.push(() => {
+    for (const b of document.querySelectorAll('[data-preset]')) b.onclick = () => set('', null, PRESETS[b.dataset.preset].patch).then(render)
+  })
   return (
+    group(
+      'Start from a layout',
+      `<div class="presets">${Object.entries(PRESETS)
+        .map(([id, p]) => `<button class="theme-card preset ${presetOn(p) ? 'on' : ''}" data-preset="${id}" title="${esc(p.desc)}">${presetPreview(id)}<div class="name">${esc(p.name)}</div><div class="pdesc">${esc(p.desc)}</div></button>`)
+        .join('')}</div>`
+    ) +
     group(
       'Tabs',
       row('Tab position', 'In the sidebar (vertical) or along the top.', seg('tabLayout', [['vertical', 'Sidebar'], ['horizontal', 'Top']])) +
@@ -322,6 +360,7 @@ function layout() {
     group(
       'Toolbar & address bar',
       row('Address bar shows', '', seg('addressFullUrl', [['true', 'Full address'], ['false', 'Site name only']])) +
+        row('Menu button', 'The icon of the main menu button.', seg('menuIcon', [['dotsV', '⋮  Dots'], ['menu', '☰  Lines'], ['dots', '···  Dots']])) +
         row('Bookmarks bar', 'Shows bookmarks in the “Bookmarks bar” folder.', toggle('showBookmarksBar')) +
         row('Bookmarks as icons only', 'Fit more on the bar; hover a bookmark to see its name.', toggle('bookmarksBarIconsOnly')) +
         `<div class="hint">Drag to reorder the toolbar, switch to show or hide:</div>` +

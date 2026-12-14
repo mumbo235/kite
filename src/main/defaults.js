@@ -45,6 +45,7 @@ const DEFAULT_SHORTCUTS = {
   fullscreen: 'F11',
   print: 'Ctrl+P',
   toggleCompact: 'Ctrl+Shift+C',
+  toggleBookmarksBar: 'Ctrl+Shift+B',
   duplicateTab: 'Ctrl+Shift+D',
   pinTab: '',
   muteTab: 'Ctrl+M',
@@ -55,12 +56,14 @@ const DEFAULT_SHORTCUTS = {
 }
 
 const SETTINGS_DEFAULTS = {
-  settingsVersion: 4,
+  settingsVersion: 5,
   // Appearance
   theme: 'system', // system | light | dark | <custom theme id>
   accent: '', // empty = theme accent
   font: 'system-ui',
-  fontSize: 13,
+  fontSize: 14,
+  iconSize: 'medium', // small | medium | large (toolbar, sidebar and tab icons)
+  menuIcon: 'dotsV', // dotsV (⋮ like Chrome) | menu (☰ like Firefox) | dots (···)
   radius: 8,
   density: 'comfortable', // compact | comfortable | spacious
   animations: true,

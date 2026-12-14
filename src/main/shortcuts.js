@@ -68,7 +68,23 @@ class Shortcuts {
       if (c) this.map.set(c, action)
     }
     // Friendly extras that are always available.
-    const extras = { 'Ctrl+Shift+=': 'zoomIn', F5: 'reload', 'Ctrl+F5': 'hardReload', 'Ctrl+PageDown': 'nextTab', 'Ctrl+PageUp': 'prevTab', 'Alt+Home': 'home' }
+    // (the same second keys Chrome, Edge and Firefox accept)
+    const extras = {
+      'Ctrl+Shift+=': 'zoomIn',
+      F5: 'reload',
+      'Ctrl+F5': 'hardReload',
+      'Shift+F5': 'hardReload',
+      'Ctrl+PageDown': 'nextTab',
+      'Ctrl+PageUp': 'prevTab',
+      'Alt+Home': 'home',
+      'Ctrl+F4': 'closeTab',
+      'Alt+D': 'focusAddress',
+      F6: 'focusAddress',
+      'Ctrl+E': 'focusAddress',
+      'Ctrl+Shift+O': 'toggleBookmarksPanel',
+      'Ctrl+Shift+J': 'devTools',
+      F12: 'devTools',
+    }
     for (const [c, a] of Object.entries(extras)) if (!this.map.has(c)) this.map.set(c, a)
   }
 

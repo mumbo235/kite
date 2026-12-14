@@ -31,6 +31,14 @@ export const h = (html) => {
   return t.content.firstElementChild
 }
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+// Button tooltips name the keyboard shortcut too, like other browsers do:
+// "Reload (Ctrl+R)". `action` is an action id from Settings > Keyboard.
+const MAC = /Mac/.test(navigator.platform)
+export function tip(label, action) {
+  const combo = action && S.settings?.shortcuts?.[action]
+  if (!combo) return label
+  return `${label} (${MAC ? combo.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧') : combo})`
+}
 export const activeTab = () => S.tabs.find((t) => t.id === S.activeId)
 
 // ---------- layout reporting ----------
@@ -234,6 +242,10 @@ function applyLayout() {
   document.documentElement.style.setProperty('--panel-width', s.panelWidth + 'px')
   document.documentElement.style.setProperty('--htab-width', (s.tabWidth || 260) + 'px')
   placeChrome()
+  $('#sb-toggle').title = tip('Toggle sidebar', 'toggleSidebar')
+  $('#htab-new').title = tip('New tab', 'newTab')
+  $('#vtab-new').title = tip('New tab', 'newTab')
+  for (const b of document.querySelectorAll('[data-sb-show]')) b.title = tip('Show sidebar', 'toggleSidebar')
   renderToolbar()
   renderSidebar()
   renderTabs()

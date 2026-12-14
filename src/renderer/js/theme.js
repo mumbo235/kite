@@ -81,6 +81,9 @@ export function applyTheme(settings, themes, root = document.documentElement, ex
   root.classList.toggle('no-anim', settings.animations === false)
   document.body?.classList.remove('density-compact', 'density-comfortable', 'density-spacious')
   document.body?.classList.add('density-' + (settings.density || 'comfortable'))
+  document.body?.classList.remove('icons-small', 'icons-medium', 'icons-large')
+  document.body?.classList.add('icons-' + (settings.iconSize || 'medium'))
+  root.classList.toggle('high-contrast', !!theme.contrast)
   return theme
 }
 

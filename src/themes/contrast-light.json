@@ -1,0 +1,2 @@
+{ "id": "contrast-light", "name": "High contrast", "order": 7, "dark": false, "contrast": true,
+  "colors": { "bg": "#ffffff", "surface": "#ffffff", "surface2": "#f2f2f2", "surface3": "#dedede", "text": "#000000", "muted": "#2e2e2e", "border": "#6b6b6b", "accent": "#0040c0", "accentText": "#ffffff", "danger": "#b00000", "success": "#006b1f" } }
