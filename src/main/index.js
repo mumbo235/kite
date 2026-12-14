@@ -1,10 +1,12 @@
 // Kite main process entry point.
 const { app, session, protocol, net, nativeTheme, dialog, Menu } = require('electron')
 const path = require('path')
+const fs = require('fs')
 const { pathToFileURL } = require('url')
 const { JsonStore } = require('./store')
 const { SETTINGS_DEFAULTS, DATA_DEFAULTS } = require('./defaults')
 const { Browser } = require('./browser')
+const { isInternal } = require('./urls')
 const { History } = require('./history')
 const { Menus } = require('./menus')
 const { Shortcuts } = require('./shortcuts')
@@ -85,8 +87,29 @@ function applyIdentity(wc) {
 const PAGES_DIR = path.join(__dirname, '../pages')
 const RENDERER_DIR = path.join(__dirname, '../renderer')
 
-function handleInternalProtocol(ctx, ses) {
+// Websites may not load kite:// files. The navigation guard below stops them
+// opening kite:// pages, but a site could still <img src="kite://favicon?u=
+// bank.com"> (it loads or fails depending on whether you've been there) or
+// fetch kite:// files to tell which browser you use. Every request from a tab
+// passes privacyHeaders, which stamps kite:// requests that come from Kite's
+// own pages (or are page loads, which guardInternalPages already checks) with
+// a secret made at startup; the handler refuses the rest. Requests that skip
+// the webRequest hooks entirely (web workers) carry no stamp, so they're
+// refused too. The UI's own session (`stamped` false) has no websites in it.
+const KITE_TOKEN_HEADER = 'x-kite-internal'
+const KITE_TOKEN = require('crypto').randomBytes(24).toString('hex')
+const PAGE_LOADS = new Set(['mainFrame', 'subFrame'])
+
+function fromKite(d) {
+  if (PAGE_LOADS.has(d.resourceType)) return true
+  const frame = d.frame
+  if (frame && !frame.detached) return isInternal(frame.origin) || isInternal(frame.url)
+  return false
+}
+
+function handleInternalProtocol(ctx, ses, stamped) {
   ses.protocol.handle('kite', async (req) => {
+    if (stamped && req.headers.get(KITE_TOKEN_HEADER) !== KITE_TOKEN) return Response.error()
     const u = new URL(req.url)
     let file
     if (u.host === 'favicon') return ctx.favicons.serve(u.searchParams.get('u'))
@@ -97,13 +120,19 @@ function handleInternalProtocol(ctx, ses) {
       const res = await net.fetch(pathToFileURL(f).toString())
       return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'access-control-allow-origin': '*' } })
     }
+    const page = u.host === 'shared' || u.host === 'ui' ? null : u.host || 'newtab'
     if (u.host === 'shared') file = path.join(PAGES_DIR, 'shared', u.pathname)
     else if (u.host === 'ui') file = path.join(RENDERER_DIR, u.pathname)
-    else file = path.join(PAGES_DIR, (u.host || 'newtab') + '.html')
+    else file = path.join(PAGES_DIR, page + '.html')
     // block path traversal outside our folders
     const norm = path.normalize(file)
-    if (!norm.startsWith(PAGES_DIR) && !norm.startsWith(RENDERER_DIR)) return new Response('Not found', { status: 404 })
-    return net.fetch(pathToFileURL(norm).toString()).catch(() => net.fetch(pathToFileURL(path.join(PAGES_DIR, 'error.html')).toString()))
+    if (!norm.startsWith(PAGES_DIR + path.sep) && !norm.startsWith(RENDERER_DIR + path.sep)) return new Response('Not found', { status: 404 })
+    // A missing script or style is a plain 404; a missing page (kite://typo)
+    // shows the error page, which explains it's not a Kite page.
+    if (fs.statSync(norm, { throwIfNoEntry: false })?.isFile()) return net.fetch(pathToFileURL(norm).toString())
+    if (!page) return new Response('Not found', { status: 404 })
+    const res = await net.fetch(pathToFileURL(path.join(PAGES_DIR, 'error.html')).toString())
+    return new Response(res.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })
   })
 }
 
@@ -150,6 +179,9 @@ function setupPermissions(ctx, ses) {
 function privacyHeaders(ctx, ses) {
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders
+    // never let a page supply the stamp itself
+    for (const k of Object.keys(h)) if (k.toLowerCase() === KITE_TOKEN_HEADER) delete h[k]
+    if (isInternal(details.url) && fromKite(details)) h[KITE_TOKEN_HEADER] = KITE_TOKEN
     if (ctx.settings.data.doNotTrack) {
       h.DNT = '1'
       h['Sec-GPC'] = '1'
@@ -189,14 +221,14 @@ app.whenReady().then(async () => {
   for (const ses of [ctx.tabSession, ctx.panelSession]) {
     ses.setUserAgent(reducedUA, acceptLanguages())
     webSessions.add(ses)
-    handleInternalProtocol(ctx, ses)
+    handleInternalProtocol(ctx, ses, true)
     setupPermissions(ctx, ses)
     privacyHeaders(ctx, ses)
     ses.registerPreloadScript({ id: 'kite-identity', type: 'frame', filePath: path.join(__dirname, '../preload/identity.js') })
   }
   ctx.tabSession.setSpellCheckerEnabled(true)
   // the browser UI (default session) shows site icons from kite://favicon too
-  handleInternalProtocol(ctx, session.defaultSession)
+  handleInternalProtocol(ctx, session.defaultSession, false)
 
   ctx.history = new History(ctx.data)
   ctx.menus = new Menus(ctx)
@@ -356,9 +388,28 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => app.qui
 // Every tab, side panel and sign-in popup gets the browser identity.
 const webSessions = new Set() // the sessions web pages run in (tabs, panels)
 app.on('web-contents-created', (_e, wc) => {
+  guardInternalPages(wc)
   if (wc.getType() === 'backgroundPage' || !webSessions.has(wc.session)) return
   applyIdentity(wc)
 })
+
+// kite:// pages get the window.kite API (settings, history, files...), so only
+// Kite itself and other kite:// pages may navigate to them. A website that
+// links, redirects, frames or scripts its way to kite:// is stopped here; the
+// address bar, menus and shortcuts load pages from the main process and are
+// unaffected. Window opens are checked in each window-open handler.
+function guardInternalPages(wc) {
+  const block = (e, from) => {
+    if (isInternal(e.url) && !isInternal(from)) e.preventDefault()
+  }
+  wc.on('will-frame-navigate', (e) => block(e, (e.initiator || e.frame)?.url))
+  // no kite:// page is ever reached by a server redirect
+  wc.on('will-redirect', (e) => block(e, ''))
+  // popups a site opens have no window-open handler of their own
+  wc.on('did-create-window', (win) => {
+    win.webContents.setWindowOpenHandler((d) => (isInternal(d.url) ? { action: 'deny' } : { action: 'allow' }))
+  })
+}
 
 // The ad blocker injects cosmetic scripts without catching failures (common on
 // YouTube); those are harmless, so keep them out of the log.

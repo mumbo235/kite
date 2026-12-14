@@ -195,7 +195,8 @@ class Browser {
     let url = wc ? wc.getURL() || t.url : t.url
     if (url.startsWith('kite://error')) {
       try {
-        url = new URL(url).searchParams.get('u') || url
+        const u = new URL(url).searchParams.get('u') || ''
+        if (/^https?:\/\//i.test(u)) url = u // show the page that failed, never a javascript: etc.
       } catch {}
     }
     const nav = wc?.navigationHistory
@@ -372,6 +373,8 @@ class Browser {
     wc.on('before-input-event', (e, input) => this.ctx.shortcuts.handle(e, input))
     wc.on('context-menu', (_e, params) => this.ctx.menus.page(tab, params))
     wc.setWindowOpenHandler((d) => {
+      // websites can't open kite:// pages (see guardInternalPages in index.js)
+      if (isInternal(d.url) && !isInternal(wc.getURL())) return { action: 'deny' }
       if (d.disposition === 'new-window' && /width|height|popup/.test(d.features || '')) {
         return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } }
       }
@@ -646,6 +649,7 @@ class Browser {
       const wc = view.webContents
       wc.on('before-input-event', (e, input) => this.ctx.shortcuts.handle(e, input))
       wc.setWindowOpenHandler((d) => {
+        if (isInternal(d.url)) return { action: 'deny' } // panels are websites
         // sign-in popups stay in the panel's session; normal links open as tabs
         if (d.disposition === 'new-window') {
           return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } }

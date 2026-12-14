@@ -11,6 +11,7 @@
       .big .icon { width: 44px; height: 44px; stroke-width: 1.4; }
       code { font-size: 12px; color: var(--muted); }
       .row { display: flex; gap: 8px; margin-top: 20px; }
+      [hidden] { display: none !important; }
     </style>
   </head>
   <body>
@@ -26,27 +27,51 @@
       import { icon } from 'kite://ui/js/icons.js'
       await init()
       const p = new URLSearchParams(location.search)
-      const u = p.get('u') || ''
-      const code = +p.get('code')
-      let host = u
-      try { host = new URL(u).host } catch {}
-      document.title = host
-      const msgs = {
-        '-105': `We couldn't find ${host}. Check the spelling or your connection.`,
-        '-106': 'You appear to be offline.',
-        '-102': `${host} refused to connect.`,
-        '-118': `${host} took too long to respond.`,
-        '-200': `The certificate for ${host} is not valid. Your connection is not private.`,
-        '-201': `The certificate for ${host} has expired or is not yet valid.`,
-        '-202': `The certificate for ${host} is not trusted.`,
+
+      // kite://something-that-doesn't-exist is served this page too
+      if (location.host !== 'error') {
+        const addr = location.href.replace(/\/$/, '')
+        document.title = 'Page not found'
+        $('#ico').innerHTML = icon('alert')
+        $('#title').textContent = 'This Kite page doesn’t exist'
+        $('#desc').textContent = `There’s no built-in page called ${addr}. Check the address for typos.`
+        $('#retry').textContent = 'Open new tab'
+        $('#retry').onclick = () => api.call('nav.go', 'kite://newtab')
+        $('#search').onclick = () => api.call('nav.go', location.host + ' ')
+      } else {
+        // u comes from the address and anything could be in it; only ever
+        // go back to a web address (never javascript:, file:, kite: ...)
+        let web = null
+        try {
+          const parsed = new URL(p.get('u') || '')
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') web = parsed
+        } catch {}
+        const u = web ? web.href : ''
+        const host = web ? web.host : 'this page'
+        const code = +p.get('code')
+        document.title = web ? host : 'Can’t reach this page'
+        const msgs = {
+          '-105': `We couldn't find ${host}. Check the spelling or your connection.`,
+          '-106': 'You appear to be offline.',
+          '-102': `${host} refused to connect.`,
+          '-118': `${host} took too long to respond.`,
+          '-200': `The certificate for ${host} is not valid. Your connection is not private.`,
+          '-201': `The certificate for ${host} has expired or is not yet valid.`,
+          '-202': `The certificate for ${host} is not trusted.`,
+        }
+        $('#desc').textContent = msgs[code] || `Something went wrong while loading ${host}.`
+        const cert = code <= -200 && code > -300
+        $('#ico').innerHTML = icon(cert ? 'unlock' : code === -106 ? 'wifiOff' : 'alert')
+        if (cert) $('#title').textContent = 'Your connection isn’t private'
+        $('#code').textContent = `${p.get('d') || ''} (${code})`
+        if (web) {
+          $('#retry').onclick = () => location.replace(u)
+          $('#search').onclick = () => api.call('nav.go', host.replace(/^www\./, '') + ' ')
+        } else {
+          $('#retry').hidden = true
+          $('#search').hidden = true
+        }
       }
-      $('#desc').textContent = msgs[code] || `Something went wrong while loading ${host}.`
-      const cert = code <= -200 && code > -300
-      $('#ico').innerHTML = icon(cert ? 'unlock' : code === -106 ? 'wifiOff' : 'alert')
-      if (cert) $('#title').textContent = 'Your connection isn’t private'
-      $('#code').textContent = `${p.get('d') || ''} (${code})`
-      $('#retry').onclick = () => location.replace(u)
-      $('#search').onclick = () => api.call('nav.go', host.replace(/^www\./, '') + ' ')
     </script>
   </body>
 </html>
