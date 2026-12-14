@@ -87,8 +87,29 @@ function applyIdentity(wc) {
 const PAGES_DIR = path.join(__dirname, '../pages')
 const RENDERER_DIR = path.join(__dirname, '../renderer')
 
-function handleInternalProtocol(ctx, ses) {
+// Websites may not load kite:// files. The navigation guard below stops them
+// opening kite:// pages, but a site could still <img src="kite://favicon?u=
+// bank.com"> (it loads or fails depending on whether you've been there) or
+// fetch kite:// files to tell which browser you use. Every request from a tab
+// passes privacyHeaders, which stamps kite:// requests that come from Kite's
+// own pages (or are page loads, which guardInternalPages already checks) with
+// a secret made at startup; the handler refuses the rest. Requests that skip
+// the webRequest hooks entirely (web workers) carry no stamp, so they're
+// refused too. The UI's own session (`stamped` false) has no websites in it.
+const KITE_TOKEN_HEADER = 'x-kite-internal'
+const KITE_TOKEN = require('crypto').randomBytes(24).toString('hex')
+const PAGE_LOADS = new Set(['mainFrame', 'subFrame'])
+
+function fromKite(d) {
+  if (PAGE_LOADS.has(d.resourceType)) return true
+  const frame = d.frame
+  if (frame && !frame.detached) return isInternal(frame.origin) || isInternal(frame.url)
+  return false
+}
+
+function handleInternalProtocol(ctx, ses, stamped) {
   ses.protocol.handle('kite', async (req) => {
+    if (stamped && req.headers.get(KITE_TOKEN_HEADER) !== KITE_TOKEN) return Response.error()
     const u = new URL(req.url)
     let file
     if (u.host === 'favicon') return ctx.favicons.serve(u.searchParams.get('u'))
@@ -158,6 +179,9 @@ function setupPermissions(ctx, ses) {
 function privacyHeaders(ctx, ses) {
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders
+    // never let a page supply the stamp itself
+    for (const k of Object.keys(h)) if (k.toLowerCase() === KITE_TOKEN_HEADER) delete h[k]
+    if (isInternal(details.url) && fromKite(details)) h[KITE_TOKEN_HEADER] = KITE_TOKEN
     if (ctx.settings.data.doNotTrack) {
       h.DNT = '1'
       h['Sec-GPC'] = '1'
@@ -197,14 +221,14 @@ app.whenReady().then(async () => {
   for (const ses of [ctx.tabSession, ctx.panelSession]) {
     ses.setUserAgent(reducedUA, acceptLanguages())
     webSessions.add(ses)
-    handleInternalProtocol(ctx, ses)
+    handleInternalProtocol(ctx, ses, true)
     setupPermissions(ctx, ses)
     privacyHeaders(ctx, ses)
     ses.registerPreloadScript({ id: 'kite-identity', type: 'frame', filePath: path.join(__dirname, '../preload/identity.js') })
   }
   ctx.tabSession.setSpellCheckerEnabled(true)
   // the browser UI (default session) shows site icons from kite://favicon too
-  handleInternalProtocol(ctx, session.defaultSession)
+  handleInternalProtocol(ctx, session.defaultSession, false)
 
   ctx.history = new History(ctx.data)
   ctx.menus = new Menus(ctx)
