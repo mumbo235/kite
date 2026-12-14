@@ -101,7 +101,7 @@ class Performance {
 
   background() {
     const b = this.b
-    return [...b.tabs.values()].filter((t) => t.view && t.id !== b.activeId && !t.audible && !(t.wc && !t.wc.isDestroyed() && t.wc.isCurrentlyAudible()))
+    return [...b.tabs.values()].filter((t) => t.view && t.id !== b.activeId && !b.splitShowing(t.id) && !t.audible && !(t.wc && !t.wc.isDestroyed() && t.wc.isCurrentlyAudible()))
   }
 
   enforce(s) {
@@ -135,9 +135,12 @@ class Performance {
     // would stay slow even after you switch to it.
     const canRestore = process.platform === 'win32'
     const nice = limited && canRestore ? Math.round(((100 - cfg.cpuLimit) / 90) * 15) : 0
-    const activePid = b.active()?.wc && !b.active().wc.isDestroyed() ? b.active().wc.getOSProcessId() : null
+    // both halves of a split view count as the tab you're looking at
+    const pidOf = (t) => (t?.wc && !t.wc.isDestroyed() ? t.wc.getOSProcessId() : null)
+    const activePid = pidOf(b.active())
+    const partnerPid = pidOf(b.tabs.get(b.splitPartner(b.activeId)))
     for (const [, info] of s.tabs) {
-      const want = info.pid === activePid ? 0 : nice
+      const want = info.pid === activePid || (partnerPid && info.pid === partnerPid) ? 0 : nice
       if ((this.niced.get(info.pid) || 0) !== want) {
         try {
           os.setPriority(info.pid, want)

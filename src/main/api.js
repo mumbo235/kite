@@ -76,6 +76,10 @@ function registerApi(ctx) {
     'popup.show': (rect, html, vars, fresh, mode) => b().showPopup(rect, html, vars, fresh, mode),
     'popup.hide': () => b().hidePopup(),
     'layout.thaw': () => b().thaw(),
+    'split.ratio': (r) => b().setSplitRatio(+r),
+    'split.dragStart': () => b().startSplitDrag(),
+    'split.dragEnd': (r) => b().endSplitDrag(r == null ? null : +r),
+    'split.focus': (id) => b().tabs.has(id) && b().activate(id),
 
     // side panels
     'panel.open': (key) => b().openPanel(key),

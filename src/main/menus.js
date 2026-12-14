@@ -119,7 +119,8 @@ class Menus {
 
     items.push({ label: 'Inspect', click: () => wc.inspectElement(params.x, params.y) })
 
-    const bounds = b.contentBounds
+    // the page's own position (a split view pane sits inside the page area)
+    const bounds = tab.view && b.splitShowing(tab.id) ? tab.view.getBounds() : b.contentBounds
     const z = wc.getZoomFactor()
     const x = params.clientX != null ? bounds.x + params.clientX * z : bounds.x + params.x
     const y = params.clientY != null ? bounds.y + params.clientY * z : bounds.y + params.y
@@ -150,7 +151,9 @@ class Menus {
       { label: t.pinned ? 'Unpin tab' : 'Pin tab', click: () => b.togglePin(id) },
       { label: t.wc?.isAudioMuted() ? 'Unmute site' : 'Mute site', click: () => b.toggleMute(id) },
       { label: 'Copy link', click: () => clipboard.writeText(t.wc ? t.wc.getURL() : t.url) },
-      { label: 'Put tab to sleep', enabled: !!t.view && id !== b.activeId, click: () => b.sleep(id) },
+      { label: 'Put tab to sleep', enabled: !!t.view && id !== b.activeId && !b.splitShowing(id), click: () => b.sleep(id) },
+      { type: 'separator' },
+      ...this.splitItems(id),
       ws.length && { label: 'Move to workspace', submenu: ws.map((w) => ({ label: w.name, click: () => b.moveToWorkspace(id, w.id) })) },
       { type: 'separator' },
       { label: 'Close tab', click: () => b.closeTab(id) },
@@ -168,6 +171,21 @@ class Menus {
       { label: 'Reopen closed tab', enabled: b.closed.length > 0, click: () => b.reopenClosed() },
     ]
     this.popup(this.build(items), x, y)
+  }
+
+  // Split view entries for a tab's menu.
+  splitItems(id) {
+    const b = this.b
+    if (b.splitPartner(id)) {
+      return [
+        { label: 'Swap split sides', click: () => b.swapSplit() },
+        { label: 'Close split view', click: () => (b.activate(id), b.unsplit()) },
+      ]
+    }
+    // right-clicking the tab you're on pairs it with your last tab;
+    // right-clicking another tab puts it next to the one you're on
+    if (id === b.activeId) return [{ label: 'Split view with last tab', click: () => b.splitWith(null, id) }]
+    return [{ label: 'Open in split view', click: () => b.splitWith(id) }]
   }
 
   // `tree` is a list of { title, url } or { folder, children: tree }.
