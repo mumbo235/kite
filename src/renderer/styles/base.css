@@ -20,6 +20,8 @@
   --fs: 13px;
   --pad: 8px;
   --row: 32px;
+  --icon: 16px; /* icon size in buttons (Settings > Appearance > Icon size) */
+  --btn: 30px; /* square icon button size */
   --speed: 1;
   --dur: calc(160ms * var(--speed));
   --dur-slow: calc(260ms * var(--speed));
@@ -63,6 +65,17 @@ textarea {
 
 button {
   cursor: default;
+}
+
+/* keyboard focus is always visible (mouse clicks don't show it) */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.input:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
 }
 
 ::selection {
@@ -141,8 +154,8 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--btn);
+  height: var(--btn);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -155,11 +168,15 @@ button {
   background: var(--surface-3);
   color: var(--text);
 }
+.icon-btn .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
 .icon-btn:active {
   transform: scale(0.92);
 }
 .icon-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   pointer-events: none;
 }
 .icon-btn.on {

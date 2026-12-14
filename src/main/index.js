@@ -431,6 +431,13 @@ function migrate(ctx) {
     s.settingsVersion = Math.max(s.settingsVersion, 3)
     ctx.settings.save()
   }
+  if (ctx.settings.savedVersion < 5) {
+    // the interface text got easier to read: move people still on the old
+    // default size up to the new one (anyone who picked a size keeps it)
+    if (s.fontSize === 13) s.fontSize = 14
+    s.settingsVersion = Math.max(s.settingsVersion, 5)
+    ctx.settings.save()
+  }
   const ws = ctx.data.get('workspaces')
   let changed = false
   for (const w of ws) {

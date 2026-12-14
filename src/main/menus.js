@@ -257,47 +257,109 @@ class Menus {
     this.popup(this.build(items.map((i) => (i.submenu ? { ...i, submenu: this.build(i.submenu) } : i))), x, y)
   }
 
+  // Opens kite://settings at a section (reusing an open settings tab).
+  openSettings(section) {
+    const b = this.b
+    const url = 'kite://settings/#' + section
+    const t = [...b.tabs.values()].find((x) => (x.wc ? x.wc.getURL() : x.url).startsWith('kite://settings'))
+    if (!t) return b.newTab(url)
+    b.activate(t.id)
+    t.wc?.loadURL(url)
+  }
+
+  // Right-click on empty toolbar space (like Chrome/Firefox's "Customize toolbar")
+  toolbar(x, y) {
+    const s = this.ctx.settings.data
+    const toggleItem = (id) => s.toolbar.map((i) => (i.id === id ? { ...i, visible: !i.visible } : i))
+    const LABELS = { back: 'Back', forward: 'Forward', reload: 'Reload', home: 'Home', shield: 'Ad blocker shield', bookmark: 'Bookmark button', extensions: 'Extensions', downloads: 'Downloads', palette: 'Command palette' }
+    const items = [
+      ...s.toolbar.filter((i) => LABELS[i.id]).map((i) => ({ label: LABELS[i.id], type: 'checkbox', checked: i.visible, click: () => this.ctx.setSettings({ toolbar: toggleItem(i.id) }) })),
+      { type: 'separator' },
+      { label: 'Bookmarks bar', type: 'checkbox', checked: s.showBookmarksBar, accelerator: s.shortcuts.toggleBookmarksBar || undefined, click: (i) => this.ctx.setSettings({ showBookmarksBar: i.checked }) },
+      { label: 'Tabs on top', type: 'checkbox', checked: s.tabLayout === 'horizontal', click: (i) => this.ctx.setSettings({ tabLayout: i.checked ? 'horizontal' : 'vertical' }) },
+      { type: 'separator' },
+      { label: 'Customize toolbar…', click: () => this.openSettings('layout') },
+    ]
+    this.popup(this.build(items), x, y)
+  }
+
   app(x, y) {
     const run = (a) => () => this.ctx.actions.run(a)
     const s = this.ctx.settings.data
+    // show each command's shortcut on the right, like other browsers' menus
+    const key = (a) => s.shortcuts[a] || undefined
+    const cmd = (label, a) => ({ label, accelerator: key(a), click: run(a) })
+    const set = (patch) => () => this.ctx.setSettings(patch)
+    const themes = (() => {
+      try {
+        const fs = require('fs')
+        const dir = require('path').join(__dirname, '../themes')
+        const builtin = fs
+          .readdirSync(dir)
+          .filter((f) => f.endsWith('.json'))
+          .map((f) => JSON.parse(fs.readFileSync(require('path').join(dir, f), 'utf8')))
+          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+        return [...builtin, ...(s.customThemes || [])]
+      } catch {
+        return []
+      }
+    })()
     const items = [
-      { label: 'New tab', accelerator: s.shortcuts.newTab || undefined, click: run('newTab') },
-      { label: 'Reopen closed tab', click: run('reopenTab') },
+      cmd('New tab', 'newTab'),
+      cmd('Reopen closed tab', 'reopenTab'),
       { type: 'separator' },
-      { label: 'History', click: run('openHistory') },
-      { label: 'Bookmarks', click: run('toggleBookmarksPanel') },
-      { label: 'Downloads', click: run('openDownloads') },
+      cmd('History', 'openHistory'),
+      { label: 'Bookmarks', accelerator: 'Ctrl+Shift+O', click: run('toggleBookmarksPanel') },
+      cmd('Downloads', 'openDownloads'),
       { label: 'Extensions', click: run('openExtensions') },
       { label: 'Import bookmarks & history…', click: run('importData') },
       { label: 'Chrome Web Store', click: run('openWebStore') },
       { type: 'separator' },
       {
         label: 'Zoom',
+        submenu: [cmd('Zoom in', 'zoomIn'), cmd('Zoom out', 'zoomOut'), cmd('Reset', 'zoomReset'), { type: 'separator' }, cmd('Full screen', 'fullscreen')],
+      },
+      {
+        label: 'Appearance',
         submenu: [
-          { label: 'Zoom in', click: run('zoomIn') },
-          { label: 'Zoom out', click: run('zoomOut') },
-          { label: 'Reset', click: run('zoomReset') },
+          { label: 'System (light or dark)', type: 'radio', checked: s.theme === 'system', click: set({ theme: 'system' }) },
+          ...themes.map((t) => ({ label: t.name, type: 'radio', checked: s.theme === t.id, click: set({ theme: t.id }) })),
+          { type: 'separator' },
+          { label: 'Bigger text', enabled: s.fontSize < 18, click: () => this.ctx.setSettings({ fontSize: Math.min(18, (s.fontSize || 14) + 1) }) },
+          { label: 'Smaller text', enabled: s.fontSize > 11, click: () => this.ctx.setSettings({ fontSize: Math.max(11, (s.fontSize || 14) - 1) }) },
+          {
+            label: 'Icon size',
+            submenu: [
+              ['small', 'Small'],
+              ['medium', 'Medium'],
+              ['large', 'Large'],
+            ].map(([v, l]) => ({ label: l, type: 'radio', checked: (s.iconSize || 'medium') === v, click: set({ iconSize: v }) })),
+          },
+          { type: 'separator' },
+          { label: 'Customize appearance…', click: () => this.openSettings('appearance') },
         ],
       },
       {
         label: 'Layout',
         submenu: [
-          { label: 'Vertical tabs', type: 'radio', checked: s.tabLayout === 'vertical', click: () => this.ctx.setSettings({ tabLayout: 'vertical' }) },
-          { label: 'Horizontal tabs', type: 'radio', checked: s.tabLayout === 'horizontal', click: () => this.ctx.setSettings({ tabLayout: 'horizontal' }) },
+          { label: 'Tabs in the sidebar', type: 'radio', checked: s.tabLayout === 'vertical', click: set({ tabLayout: 'vertical' }) },
+          { label: 'Tabs on top', type: 'radio', checked: s.tabLayout === 'horizontal', click: set({ tabLayout: 'horizontal' }) },
           { type: 'separator' },
           { label: 'Sidebar on the right', type: 'checkbox', checked: s.sidebarSide === 'right', click: (i) => this.ctx.setSettings({ sidebarSide: i.checked ? 'right' : 'left' }) },
-          { label: 'Collapse sidebar', type: 'checkbox', checked: s.sidebarCollapsed, click: run('toggleSidebar') },
+          { label: 'Collapse sidebar', type: 'checkbox', checked: s.sidebarCollapsed, accelerator: key('toggleSidebar'), click: run('toggleSidebar') },
           { label: 'Auto-hide sidebar', type: 'checkbox', checked: s.sidebarAutoHide, click: (i) => this.ctx.setSettings({ sidebarAutoHide: i.checked }) },
-          { label: 'Compact mode', type: 'checkbox', checked: s.compact, click: run('toggleCompact') },
-          { label: 'Bookmarks bar', type: 'checkbox', checked: s.showBookmarksBar, click: (i) => this.ctx.setSettings({ showBookmarksBar: i.checked }) },
+          { label: 'Compact mode', type: 'checkbox', checked: s.compact, accelerator: key('toggleCompact'), click: run('toggleCompact') },
+          { label: 'Bookmarks bar', type: 'checkbox', checked: s.showBookmarksBar, accelerator: key('toggleBookmarksBar'), click: (i) => this.ctx.setSettings({ showBookmarksBar: i.checked }) },
+          { type: 'separator' },
+          { label: 'Customize toolbar…', click: () => this.openSettings('layout') },
         ],
       },
-      { label: 'Find in page…', click: run('find') },
-      { label: 'Print…', click: run('print') },
-      { label: 'Command palette', click: run('commandPalette') },
+      cmd('Find in page…', 'find'),
+      cmd('Print…', 'print'),
+      cmd('Command palette', 'commandPalette'),
       { type: 'separator' },
-      { label: 'Developer tools', click: run('devTools') },
-      { label: 'Settings', click: run('openSettings') },
+      cmd('Developer tools', 'devTools'),
+      cmd('Settings', 'openSettings'),
       { label: 'Quit Kite', click: () => require('electron').app.quit() },
     ]
     this.popup(this.build(items), x, y)

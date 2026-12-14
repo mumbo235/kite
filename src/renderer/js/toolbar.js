@@ -1,5 +1,5 @@
 // Toolbar: nav buttons, address bar with suggestions, action buttons.
-import { S, api, $, h, esc, activeTab, setOverlay } from './main.js'
+import { S, api, $, h, esc, activeTab, setOverlay, tip } from './main.js'
 import { icon } from './icons.js'
 import { fixBrokenFavicons } from './tabs.js'
 import { bookmarkPick, bookmarkBoxOpen, closeBookmarkBox } from './bookmarksbar.js'
@@ -13,8 +13,9 @@ const BUTTONS = {
   bookmark: { icon: 'bookmark', title: 'Bookmark this page', action: 'bookmarkPage' },
   downloads: { icon: 'download', title: 'Downloads', action: 'openDownloads' },
   palette: { icon: 'command', title: 'Command palette', action: 'commandPalette' },
-  menu: { icon: 'dots', title: 'Menu' },
+  menu: { icon: 'dotsV', title: 'Menu' },
 }
+const MENU_ICONS = ['dotsV', 'menu', 'dots']
 
 // ---------- extensions ----------
 // Pinned extensions sit on the toolbar; the rest (and turned-off ones) live
@@ -105,7 +106,7 @@ export function renderToolbar() {
   const tb = $('#toolbar')
   const controls = tb.querySelector('.win-controls')
   tb.replaceChildren()
-  const show = h(`<button class="icon-btn sb-show" data-sb-show title="Show sidebar">${icon('sidebar')}</button>`)
+  const show = h(`<button class="icon-btn sb-show" data-sb-show title="${esc(tip('Show sidebar', 'toggleSidebar'))}">${icon('sidebar')}</button>`)
   show.onclick = () => api.call('actions.run', 'toggleSidebar')
   tb.appendChild(show)
   for (const item of S.settings.toolbar) {
@@ -114,7 +115,8 @@ export function renderToolbar() {
     else if (item.id === 'extensions') tb.appendChild(extensionsArea())
     else if (BUTTONS[item.id]) {
       const b = BUTTONS[item.id]
-      const el = h(`<button class="icon-btn tb-btn" data-tb="${item.id}" title="${b.title}">${icon(b.icon)}</button>`)
+      const ic = item.id === 'menu' && MENU_ICONS.includes(S.settings.menuIcon) ? S.settings.menuIcon : b.icon
+      const el = h(`<button class="icon-btn tb-btn" data-tb="${item.id}" title="${esc(tip(b.title, b.action))}" aria-label="${b.title}">${icon(ic)}</button>`)
       el.addEventListener('click', (e) => {
         if (item.id === 'menu') {
           const r = el.getBoundingClientRect()
@@ -129,6 +131,13 @@ export function renderToolbar() {
   }
   if (!S.settings.toolbar.find((i) => i.id === 'address' && i.visible)) tb.appendChild(h('<div class="spacer"></div>'))
   if (controls) tb.appendChild(controls)
+  // right-click empty toolbar space: show / hide buttons
+  tb.oncontextmenu = (e) => {
+    if (e.target !== tb && !e.target.closest('.tb-btn, .spacer')) return
+    if (e.target.closest('.ext-area')) return
+    e.preventDefault()
+    api.call('menu.toolbar', e.clientX, e.clientY)
+  }
   tb.ondblclick = (e) => {
     if (e.target === tb) api.call('window.maximize')
   }
@@ -243,11 +252,12 @@ export function updateToolbarState(force) {
     if (btn('reload')._ic !== want) {
       btn('reload').innerHTML = icon(want)
       btn('reload')._ic = want
-      btn('reload').title = t?.loading ? 'Stop' : 'Reload'
+      btn('reload').title = t?.loading ? 'Stop loading' : tip('Reload', 'reload')
     }
   }
   if (btn('bookmark')) {
     btn('bookmark').classList.toggle('on', !!t?.bookmarked)
+    btn('bookmark').title = tip(t?.bookmarked ? 'Edit bookmark' : 'Bookmark this page', 'bookmarkPage')
     btn('bookmark').querySelector('svg').style.fill = t?.bookmarked ? 'currentColor' : 'none'
   }
   if (btn('shield')) {

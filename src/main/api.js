@@ -122,6 +122,7 @@ function registerApi(ctx) {
 
     // menus
     'menu.app': (x, y) => ctx.menus.app(x, y),
+    'menu.toolbar': (x, y) => ctx.menus.toolbar(x, y),
     'menu.theme': (vars) => {
       if (ctx.menuView && vars && typeof vars === 'object') ctx.menuView.vars = vars
     },

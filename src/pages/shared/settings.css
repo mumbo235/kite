@@ -390,3 +390,71 @@ section > .sub-h:first-of-type {
 input[type='time'].input {
   width: 130px;
 }
+
+/* layout presets (Tabs & layout) */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.preset .pdesc {
+  padding: 0 10px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+  background: var(--surface);
+}
+.preset .name {
+  border-top: 1px solid var(--border);
+}
+.lp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 84px;
+  padding: 8px;
+  background: var(--bg);
+}
+.lp-row {
+  flex-direction: row;
+}
+.lp-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lp-side {
+  width: 30%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lp i {
+  display: block;
+  height: 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.lp i.lp-tabs {
+  background: linear-gradient(90deg, var(--accent) 0 26%, transparent 26% 30%, color-mix(in srgb, var(--muted) 45%, transparent) 30% 56%, transparent 56%);
+}
+.lp i.lp-addr {
+  height: 9px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.lp i.lp-bm {
+  height: 5px;
+  width: 60%;
+}
+.lp i.lp-tab.on {
+  background: var(--accent);
+}
+.lp-page {
+  flex: 1;
+  border-radius: 4px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}

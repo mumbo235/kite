@@ -4,8 +4,8 @@ A customizable Chromium browser built on Electron. Its UI is plain HTML, CSS and
 
 - **Tabs:** vertical tabs in the sidebar or horizontal tabs on top (switch with `Ctrl+Shift+L`). Includes pinned tabs, drag to reorder, workspaces, sleeping tabs, and session restore.
 - **Sidebar tools:** AI chat (ChatGPT, Gemini, Claude, Grok, or any chat site you add), bookmarks, history, downloads, notes, a to-do list, and pinnable web panels.
-- **Customization:** themes (6 built in, plus your own made in an editor or imported as JSON), accent color, fonts, radius, density, animation speed, and custom CSS for the UI and for any website. You can also reorder and hide toolbar buttons and sidebar tools, use compact mode, and auto-hide the sidebar.
-- **Input:** a command palette (`Ctrl+K`), rebindable shortcuts, mouse gestures (hold the right button and draw), and the mouse back/forward buttons.
+- **Customization:** themes (8 built in, including two high contrast themes, plus your own made in an editor or imported as JSON), accent color, fonts, text and icon size, radius, density, animation speed, and custom CSS for the UI and for any website. You can also reorder and hide toolbar buttons and sidebar tools, use compact mode, and auto-hide the sidebar. Settings → Tabs & layout has one-click layouts, including a Classic one with tabs on top like Chrome and Firefox. Right-click the toolbar to show or hide its buttons.
+- **Input:** a command palette (`Ctrl+K`), rebindable shortcuts (the common Chrome/Firefox keys such as `F5`, `F6`, `Alt+D`, `Ctrl+F4` and `Ctrl+Shift+B` work too, and button tooltips show each shortcut), mouse gestures (hold the right button and draw), and the mouse back/forward buttons.
 - **Privacy:** a built-in ad and tracker blocker with a per-site toggle, HTTPS-only mode, DNT/GPC, clear-on-exit, a permission prompt for each site, and separate profiles.
 - **Extensions:** install from the Chrome Web Store ("Add to Kite") or load an unpacked extension. Extension buttons appear in the toolbar.
 

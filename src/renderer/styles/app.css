@@ -1865,3 +1865,109 @@ body.measuring #panel {
   display: none;
 }
 
+
+/* ---------------- visibility & icon size ---------------- */
+.icons-small {
+  --icon: 16px;
+  --btn: 30px;
+}
+.icons-medium {
+  --icon: 18px;
+  --btn: 32px;
+}
+.icons-large {
+  --icon: 20px;
+  --btn: 36px;
+}
+.compact .icon-btn {
+  width: calc(var(--btn) - 4px);
+  height: calc(var(--btn) - 4px);
+}
+/* Browser controls use (almost) the text color like Chrome and Firefox, not
+   the faint "muted" grey, so they're easy to spot. */
+#toolbar .icon-btn,
+#topbar .icon-btn,
+.sb-head .icon-btn,
+#rail .icon-btn,
+.ws,
+#workspaces .icon-btn,
+.new-tab-row {
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+}
+#toolbar .icon-btn:hover,
+#topbar .icon-btn:hover,
+.sb-head .icon-btn:hover,
+#rail .icon-btn:hover {
+  color: var(--text);
+}
+#toolbar .icon-btn.on,
+#rail .rail-btn.on {
+  color: var(--accent);
+}
+.rail-btn {
+  width: calc(var(--btn) + 4px);
+  height: calc(var(--btn) + 4px);
+}
+.layout-horizontal .rail-btn,
+.sb-mini .rail-btn {
+  width: var(--btn);
+  height: var(--btn);
+}
+.rail-btn img {
+  width: var(--icon);
+  height: var(--icon);
+}
+.ws .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+/* With sidebar tabs, the tool buttons share one row and shrink to fit it
+   instead of spilling a lonely button onto a second row. */
+.layout-vertical:not(.sb-mini) #rail {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.layout-vertical:not(.sb-mini) #rail::-webkit-scrollbar {
+  display: none;
+}
+.layout-vertical:not(.sb-mini) #rail .rail-btn {
+  flex: 0 1 calc(var(--btn) + 4px);
+  min-width: 26px;
+}
+/* compact mode: the toolbar buttons under the address bar share one row */
+#sb-toolbar-slot #toolbar .icon-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: var(--btn);
+}
+/* the active tab stands out clearly from the rest, also in dark themes */
+.tab.active {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 14%, var(--border)), 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.dark .tab.active {
+  background: color-mix(in srgb, var(--surface) 82%, var(--text) 8%);
+}
+#htabs .tab.active {
+  box-shadow: none;
+}
+/* High contrast themes: solid outlines instead of subtle shading */
+.high-contrast .tab.active,
+.high-contrast #htabs .tab.active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.high-contrast .address {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.high-contrast .icon {
+  stroke-width: 2.2;
+}
+.high-contrast .tab .title {
+  mask-image: none;
+  text-overflow: ellipsis;
+}
+#toolbar .win-controls .close-win:hover,
+#topbar .win-controls .close-win:hover {
+  color: #fff;
+}

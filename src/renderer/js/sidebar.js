@@ -1,16 +1,16 @@
 // Sidebar chrome: tool rail, web panels, workspaces, resizing, auto-hide.
-import { S, api, $, h, esc, setSettings, addWebPanel, newWorkspace, animatedChange, reportLayout, setResizing } from './main.js'
+import { S, api, $, h, esc, tip, setSettings, addWebPanel, newWorkspace, animatedChange, reportLayout, setResizing } from './main.js'
 import { icon } from './icons.js'
 import { openTool, closeTool } from './panels.js'
 import { fixBrokenFavicons } from './tabs.js'
 
 export const TOOLS = {
-  ai: { icon: 'sparkles', title: 'AI chat' },
-  bookmarks: { icon: 'bookmark', title: 'Bookmarks' },
-  history: { icon: 'history', title: 'History' },
-  downloads: { icon: 'download', title: 'Downloads' },
-  notes: { icon: 'note', title: 'Notes' },
-  todo: { icon: 'todo', title: 'To-do' },
+  ai: { icon: 'sparkles', title: 'AI chat', action: 'toggleAI' },
+  bookmarks: { icon: 'bookmark', title: 'Bookmarks', action: 'toggleBookmarksPanel' },
+  history: { icon: 'history', title: 'History', action: 'toggleHistoryPanel' },
+  downloads: { icon: 'download', title: 'Downloads', action: 'openDownloads' },
+  notes: { icon: 'note', title: 'Notes', action: 'toggleNotes' },
+  todo: { icon: 'todo', title: 'To-do', action: 'toggleTodo' },
   performance: { icon: 'gauge', title: 'Performance' },
 }
 
@@ -28,7 +28,7 @@ export function renderSidebar() {
   const items = []
   for (const t of S.settings.sidebarTools) {
     if (!t.visible || !TOOLS[t.id]) continue
-    items.push(`<button class="icon-btn rail-btn ${S.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${TOOLS[t.id].title}">${icon(TOOLS[t.id].icon)}</button>`)
+    items.push(`<button class="icon-btn rail-btn ${S.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${esc(tip(TOOLS[t.id].title, TOOLS[t.id].action))}" aria-label="${TOOLS[t.id].title}">${icon(TOOLS[t.id].icon)}</button>`)
   }
   if (S.settings.webPanels.length) items.push('<div class="rail-sep"></div>')
   for (const p of S.settings.webPanels) {
