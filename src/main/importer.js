@@ -468,11 +468,10 @@ function merge(ctx, data, opts, label) {
     ctx.browser.emitTabs()
   }
   if (data.history.length) {
-    const hist = ctx.data.get('history')
+    const hist = ctx.history.list()
     const seen = new Set(hist.map((h) => h.url + '|' + Math.round(h.time / 60000)))
     const add = data.history.filter((h) => !seen.has(h.url + '|' + Math.round(h.time / 60000)))
-    const merged = [...hist, ...add].sort((a, b) => a.time - b.time).slice(-20000)
-    ctx.data.set('history', merged)
+    ctx.history.replace([...hist, ...add].sort((a, b) => a.time - b.time))
     result.history = add.length
   }
   return result

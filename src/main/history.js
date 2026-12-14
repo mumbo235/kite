@@ -1,15 +1,20 @@
-// Browsing history kept in the profile's data file.
+// Browsing history, kept in its own file (history.json) so the frequent
+// writes don't rewrite bookmarks, notes and the session each time.
 const { isInternal } = require('./urls')
 
 const MAX = 20000
 
 class History {
-  constructor(data) {
-    this.data = data
+  constructor(store) {
+    this.store = store
   }
 
   list() {
-    return this.data.get('history')
+    return this.store.get('entries')
+  }
+
+  replace(entries) {
+    this.store.set('entries', entries.slice(-MAX))
   }
 
   add(url, title) {
@@ -22,7 +27,7 @@ class History {
       h.push({ url, title: title || '', time: Date.now() })
       if (h.length > MAX) h.splice(0, h.length - MAX)
     }
-    this.data.save()
+    this.store.save()
   }
 
   updateTitle(url, title) {
@@ -30,7 +35,7 @@ class History {
     for (let i = h.length - 1; i >= Math.max(0, h.length - 20); i--) {
       if (h[i].url === url) {
         h[i].title = title
-        this.data.save()
+        this.store.save()
         return
       }
     }
@@ -73,15 +78,15 @@ class History {
   }
 
   remove(url) {
-    this.data.set(
-      'history',
+    this.store.set(
+      'entries',
       this.list().filter((e) => e.url !== url)
     )
   }
 
   clear() {
-    this.data.set('history', [])
+    this.store.set('entries', [])
   }
 }
 
-module.exports = { History }
+module.exports = { History, MAX }
