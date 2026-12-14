@@ -19,7 +19,7 @@
     "release": "electron-builder --publish always"
   },
   "devDependencies": {
-    "electron": "39.8.10",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0"
   },
   "dependencies": {

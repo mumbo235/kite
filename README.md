@@ -26,7 +26,7 @@ npm run build:linux
 
 This creates `dist/Kite-<version>.AppImage` and a `.deb`. Use `npm run build` on Windows or macOS to build for that platform.
 
-> Needs Node 18+. Electron is pinned to v39, the newest version that installs on Node 18. On Node 22+ you can upgrade it with `npm i -D electron@latest`.
+> Needs Node 22.12 or newer (Electron 45 won't install on older Node). Electron is pinned to an exact version; to move to a newer one run `npm i -D -E electron@latest`.
 
 ## Publishing (download page + install links)
 

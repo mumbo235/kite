@@ -5,7 +5,7 @@ const { pathToFileURL } = require('url')
 const { JsonStore } = require('./store')
 const { SETTINGS_DEFAULTS, DATA_DEFAULTS } = require('./defaults')
 const { Browser } = require('./browser')
-const { History } = require('./history')
+const { History, MAX: HISTORY_MAX } = require('./history')
 const { Menus } = require('./menus')
 const { Shortcuts } = require('./shortcuts')
 const { defineActions } = require('./actions')
@@ -178,7 +178,9 @@ app.whenReady().then(async () => {
     profileDir,
     settings: new JsonStore(path.join(profileDir, 'settings.json'), SETTINGS_DEFAULTS),
     data: new JsonStore(path.join(profileDir, 'data.json'), DATA_DEFAULTS),
+    historyStore: new JsonStore(path.join(profileDir, 'history.json'), { entries: [] }),
   }
+  await moveHistoryToOwnFile(ctx)
   reconcileLists(ctx.settings)
   migrate(ctx)
   ctx.backgrounds = new Backgrounds(ctx)
@@ -198,7 +200,7 @@ app.whenReady().then(async () => {
   // the browser UI (default session) shows site icons from kite://favicon too
   handleInternalProtocol(ctx, session.defaultSession)
 
-  ctx.history = new History(ctx.data)
+  ctx.history = new History(ctx.historyStore)
   ctx.menus = new Menus(ctx)
   ctx.menuView = new (require('./menuview').MenuView)(ctx)
   ctx.actions = defineActions(ctx)
@@ -322,14 +324,15 @@ app.whenReady().then(async () => {
 
   let cleaned = false
   let cookiesSaved = false
+  const stores = [ctx.settings, ctx.data, ctx.historyStore]
+  const flushAll = () => Promise.all(stores.map((s) => s.flush()))
   app.on('before-quit', async (e) => {
-    ctx.browser?.saveSession(true)
-    ctx.settings.flush()
-    ctx.data.flush()
-    // keep session cookies (and make sure all cookies reach the disk)
+    // keep session cookies, and make sure settings, data and cookies reach the disk
     if (!cookiesSaved) {
       e.preventDefault()
       cookiesSaved = true
+      ctx.browser?.saveSession(true)
+      await flushAll()
       await ctx.sessionCookies.save()
       await Promise.all([ctx.tabSession, ctx.panelSession].map((s) => s.cookies.flushStore().catch(() => {})))
       return app.quit()
@@ -339,7 +342,7 @@ app.whenReady().then(async () => {
       cleaned = true
       ctx.history.clear()
       ctx.data.set('session', { tabs: [], workspace: ctx.browser?.workspace || 'default' })
-      ctx.data.flush()
+      await flushAll()
       await ctx.tabSession.clearStorageData().catch(() => {})
       await ctx.tabSession.clearCache().catch(() => {})
       app.quit()
@@ -407,6 +410,22 @@ function migrateFromOldName() {
   } catch (e) {
     console.error('[migrate] could not move old Wowzer data:', e.message)
   }
+}
+
+// History used to live in data.json. Move it to history.json, and only drop it
+// from data.json once history.json is safely on disk.
+async function moveHistoryToOwnFile(ctx) {
+  const old = ctx.data.get('history')
+  if (!Array.isArray(old)) return
+  if (old.length) {
+    const cur = ctx.historyStore.get('entries')
+    const seen = new Set(cur.map((h) => h.url + '|' + h.time)) // in case an earlier move got halfway
+    const add = old.filter((h) => h && h.url && !seen.has(h.url + '|' + h.time))
+    ctx.historyStore.set('entries', [...add, ...cur].sort((a, b) => a.time - b.time).slice(-HISTORY_MAX))
+    await ctx.historyStore.flush()
+    if (ctx.historyStore.dirty) return // couldn't write it; try again next launch
+  }
+  ctx.data.set('history', undefined)
 }
 
 // One-time upgrades of older settings/data files.

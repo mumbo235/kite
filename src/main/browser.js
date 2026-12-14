@@ -2,7 +2,10 @@
 // WebContentsView per tab and per side panel, positioned where the UI says.
 const { BaseWindow, WebContentsView, nativeTheme, shell, clipboard, webContents } = require('electron')
 const path = require('path')
-const { toURL, isInternal, hostOf, searchURL } = require('./urls')
+const { toURL, isInternal, hostOf, searchURL, upgradeInsecure } = require('./urls')
+
+// clipboard.writeText returns a promise since Electron 44
+const copyText = (text) => clipboard.writeText(String(text ?? '')).catch((e) => console.error('[clipboard]', e.message))
 
 // A view's webContents disappears once the window has closed
 const dead = (v) => !v || !v.webContents || v.webContents.isDestroyed()
@@ -234,7 +237,7 @@ class Browser {
     const id = nextTabId++
     const tab = {
       id,
-      url: url || this.settings.newTabPage,
+      url: upgradeInsecure(this.settings, url) || this.settings.newTabPage,
       title: opts.title || '',
       favicon: opts.favicon || '',
       pinned: !!opts.pinned,
@@ -363,12 +366,16 @@ class Browser {
       this.htmlFullscreen = null
       this.layout()
     })
-    wc.on('will-navigate', (e) => {
-      if (this.settings.httpsOnly && e.url.startsWith('http://') && !/^http:\/\/(localhost|127\.|\[::1\])/.test(e.url)) {
-        e.preventDefault()
-        wc.loadURL(e.url.replace(/^http:/, 'https:'))
-      }
-    })
+    // HTTPS-only mode: upgrade links, form posts and redirects to http:// pages
+    const upgrade = (e) => {
+      if (!e.isMainFrame) return
+      const secure = upgradeInsecure(this.settings, e.url)
+      if (secure === e.url) return
+      e.preventDefault()
+      wc.loadURL(secure).catch(() => {})
+    }
+    wc.on('will-navigate', upgrade)
+    wc.on('will-redirect', upgrade)
     wc.on('before-input-event', (e, input) => this.ctx.shortcuts.handle(e, input))
     wc.on('context-menu', (_e, params) => this.ctx.menus.page(tab, params))
     wc.setWindowOpenHandler((d) => {
@@ -570,9 +577,8 @@ class Browser {
 
   // ---------- navigation ----------
   navigate(input, opts = {}) {
-    let url = toURL(this.settings, input)
+    const url = toURL(this.settings, input)
     if (!url) return
-    if (this.settings.httpsOnly) url = url.replace(/^http:\/\/(?!localhost|127\.|\[::1\])/, 'https://')
     const t = opts.newTab ? null : this.active()
     if (!t) return this.newTab(url)
     this.ensureView(t)
@@ -956,7 +962,7 @@ class Browser {
     const key = 'ai:' + provider
     this.openPanel(key)
     this.emit('panel-open', key)
-    clipboard.writeText(text)
+    await copyText(text)
     const wc = this.panels.get(key)?.webContents
     if (!wc) return
     const inject = async () => {

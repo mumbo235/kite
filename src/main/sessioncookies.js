@@ -33,8 +33,8 @@ class SessionCookies {
         data[name] = (await ses.cookies.get({})).filter((c) => c.session)
       }
       const json = JSON.stringify(data)
-      const secure = safeStorage.isEncryptionAvailable()
-      const body = secure ? Buffer.concat([Buffer.from('KSC1'), safeStorage.encryptString(json)]) : Buffer.from('KSC0' + json)
+      const secure = await safeStorage.isAsyncEncryptionAvailable()
+      const body = secure ? Buffer.concat([Buffer.from('KSC1'), await safeStorage.encryptStringAsync(json)]) : Buffer.from('KSC0' + json)
       const tmp = this.file + '.tmp'
       fs.writeFileSync(tmp, body, { mode: 0o600 })
       fs.renameSync(tmp, this.file)
@@ -50,7 +50,7 @@ class SessionCookies {
       const buf = fs.readFileSync(this.file)
       const tag = buf.subarray(0, 4).toString()
       const rest = buf.subarray(4)
-      data = JSON.parse(tag === 'KSC1' ? safeStorage.decryptString(rest) : rest.toString())
+      data = JSON.parse(tag === 'KSC1' ? (await safeStorage.decryptStringAsync(rest)).result : rest.toString())
     } catch (e) {
       console.error('[cookies] could not read saved session cookies:', e.message)
       return 0

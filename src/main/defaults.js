@@ -186,7 +186,6 @@ const SETTINGS_DEFAULTS = {
 const DATA_DEFAULTS = {
   bookmarks: [], // [{ id, title, url, folder }]
   bookmarkFolders: ['Bookmarks bar', 'Other'],
-  history: [], // [{ url, title, time }]
   notes: [{ id: 'n1', title: 'Scratchpad', body: '', updated: 0 }],
   todos: [],
   session: { tabs: [], activeId: null, workspace: 'default' },

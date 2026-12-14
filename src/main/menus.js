@@ -1,5 +1,8 @@
 // Native context menus and the main "⋯" app menu.
 const { Menu, MenuItem, clipboard } = require('electron')
+
+// clipboard.writeText returns a promise since Electron 44
+const copyText = (text) => clipboard.writeText(String(text ?? '')).catch((e) => console.error('[clipboard]', e.message))
 const { currentEngine } = require('./urls')
 
 class Menus {
@@ -57,7 +60,7 @@ class Menus {
       items.push(
         { label: 'Open link in new tab', click: () => b.newTab(params.linkURL, { active: false, afterActive: true }) },
         { label: 'Open link in new tab and switch', click: () => b.newTab(params.linkURL, { afterActive: true }) },
-        { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) },
+        { label: 'Copy link address', click: () => copyText(params.linkURL) },
         sep
       )
     }
@@ -65,7 +68,7 @@ class Menus {
       items.push(
         { label: 'Open image in new tab', click: () => b.newTab(params.srcURL, { afterActive: true }) },
         { label: 'Copy image', click: () => wc.copyImageAt(params.x, params.y) },
-        { label: 'Copy image address', click: () => clipboard.writeText(params.srcURL) },
+        { label: 'Copy image address', click: () => copyText(params.srcURL) },
         { label: 'Save image…', click: () => wc.downloadURL(params.srcURL) },
         sep
       )
@@ -130,7 +133,7 @@ class Menus {
     const wc = view.webContents
     const b = this.b
     const items = []
-    if (params.linkURL) items.push({ label: 'Open link in new tab', click: () => b.newTab(params.linkURL) }, { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) })
+    if (params.linkURL) items.push({ label: 'Open link in new tab', click: () => b.newTab(params.linkURL) }, { label: 'Copy link address', click: () => copyText(params.linkURL) })
     if (params.isEditable) items.push({ label: 'Cut', click: () => wc.cut() }, { label: 'Copy', click: () => wc.copy() }, { label: 'Paste', click: () => wc.paste() }, { label: 'Select all', click: () => wc.selectAll() })
     else if (params.selectionText) items.push({ label: 'Copy', click: () => wc.copy() })
     items.push({ type: 'separator' }, { label: 'Reload panel', click: () => wc.reload() }, { label: 'Open in a tab', click: () => b.newTab(wc.getURL()) }, { label: 'Inspect', click: () => wc.inspectElement(params.x, params.y) })
@@ -149,7 +152,7 @@ class Menus {
       { label: 'Duplicate', click: () => b.duplicate(id) },
       { label: t.pinned ? 'Unpin tab' : 'Pin tab', click: () => b.togglePin(id) },
       { label: t.wc?.isAudioMuted() ? 'Unmute site' : 'Mute site', click: () => b.toggleMute(id) },
-      { label: 'Copy link', click: () => clipboard.writeText(t.wc ? t.wc.getURL() : t.url) },
+      { label: 'Copy link', click: () => copyText(t.wc ? t.wc.getURL() : t.url) },
       { label: 'Put tab to sleep', enabled: !!t.view && id !== b.activeId, click: () => b.sleep(id) },
       ws.length && { label: 'Move to workspace', submenu: ws.map((w) => ({ label: w.name, click: () => b.moveToWorkspace(id, w.id) })) },
       { type: 'separator' },
@@ -202,7 +205,7 @@ class Menus {
       { label: 'Open in background tab', click: () => b.newTab(bm.url, { active: false, afterActive: true }) },
       { type: 'separator' },
       { label: 'Edit…', click: () => b.emit('edit-bookmark', id) },
-      { label: 'Copy link', click: () => clipboard.writeText(bm.url) },
+      { label: 'Copy link', click: () => copyText(bm.url) },
       { label: 'Move to Other bookmarks', click: () => setList(this.ctx.data.get('bookmarks').map((x) => (x.id === id ? { ...x, folder: 'Other' } : x))) },
       { type: 'separator' },
       { label: 'Delete', click: () => setList(this.ctx.data.get('bookmarks').filter((x) => x.id !== id)) },
