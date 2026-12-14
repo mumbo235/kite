@@ -1,10 +1,12 @@
 // Kite main process entry point.
 const { app, session, protocol, net, nativeTheme, dialog, Menu } = require('electron')
 const path = require('path')
+const fs = require('fs')
 const { pathToFileURL } = require('url')
 const { JsonStore } = require('./store')
 const { SETTINGS_DEFAULTS, DATA_DEFAULTS } = require('./defaults')
 const { Browser } = require('./browser')
+const { isInternal } = require('./urls')
 const { History } = require('./history')
 const { Menus } = require('./menus')
 const { Shortcuts } = require('./shortcuts')
@@ -97,13 +99,19 @@ function handleInternalProtocol(ctx, ses) {
       const res = await net.fetch(pathToFileURL(f).toString())
       return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'access-control-allow-origin': '*' } })
     }
+    const page = u.host === 'shared' || u.host === 'ui' ? null : u.host || 'newtab'
     if (u.host === 'shared') file = path.join(PAGES_DIR, 'shared', u.pathname)
     else if (u.host === 'ui') file = path.join(RENDERER_DIR, u.pathname)
-    else file = path.join(PAGES_DIR, (u.host || 'newtab') + '.html')
+    else file = path.join(PAGES_DIR, page + '.html')
     // block path traversal outside our folders
     const norm = path.normalize(file)
-    if (!norm.startsWith(PAGES_DIR) && !norm.startsWith(RENDERER_DIR)) return new Response('Not found', { status: 404 })
-    return net.fetch(pathToFileURL(norm).toString()).catch(() => net.fetch(pathToFileURL(path.join(PAGES_DIR, 'error.html')).toString()))
+    if (!norm.startsWith(PAGES_DIR + path.sep) && !norm.startsWith(RENDERER_DIR + path.sep)) return new Response('Not found', { status: 404 })
+    // A missing script or style is a plain 404; a missing page (kite://typo)
+    // shows the error page, which explains it's not a Kite page.
+    if (fs.statSync(norm, { throwIfNoEntry: false })?.isFile()) return net.fetch(pathToFileURL(norm).toString())
+    if (!page) return new Response('Not found', { status: 404 })
+    const res = await net.fetch(pathToFileURL(path.join(PAGES_DIR, 'error.html')).toString())
+    return new Response(res.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })
   })
 }
 
@@ -356,9 +364,28 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => app.qui
 // Every tab, side panel and sign-in popup gets the browser identity.
 const webSessions = new Set() // the sessions web pages run in (tabs, panels)
 app.on('web-contents-created', (_e, wc) => {
+  guardInternalPages(wc)
   if (wc.getType() === 'backgroundPage' || !webSessions.has(wc.session)) return
   applyIdentity(wc)
 })
+
+// kite:// pages get the window.kite API (settings, history, files...), so only
+// Kite itself and other kite:// pages may navigate to them. A website that
+// links, redirects, frames or scripts its way to kite:// is stopped here; the
+// address bar, menus and shortcuts load pages from the main process and are
+// unaffected. Window opens are checked in each window-open handler.
+function guardInternalPages(wc) {
+  const block = (e, from) => {
+    if (isInternal(e.url) && !isInternal(from)) e.preventDefault()
+  }
+  wc.on('will-frame-navigate', (e) => block(e, (e.initiator || e.frame)?.url))
+  // no kite:// page is ever reached by a server redirect
+  wc.on('will-redirect', (e) => block(e, ''))
+  // popups a site opens have no window-open handler of their own
+  wc.on('did-create-window', (win) => {
+    win.webContents.setWindowOpenHandler((d) => (isInternal(d.url) ? { action: 'deny' } : { action: 'allow' }))
+  })
+}
 
 // The ad blocker injects cosmetic scripts without catching failures (common on
 // YouTube); those are harmless, so keep them out of the log.
