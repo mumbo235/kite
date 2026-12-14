@@ -55,6 +55,7 @@ function defineActions(ctx) {
     ['openHistory', 'History page', openInternal('history')],
     ['openSettings', 'Settings', openInternal('settings')],
     ['openExtensions', 'Extensions', openInternal('extensions')],
+    ['openPasswords', 'Saved passwords', openInternal('settings#passwords')],
     ['importData', 'Import bookmarks & history', openInternal('settings#import')],
     ['openWebStore', 'Chrome Web Store', () => b().newTab('https://chromewebstore.google.com/')],
     ['devTools', 'Developer tools', () => wc()?.toggleDevTools()],

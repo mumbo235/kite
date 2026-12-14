@@ -164,6 +164,7 @@ const SETTINGS_DEFAULTS = {
   httpsOnly: false,
   clearOnExit: false,
   doNotTrack: true,
+  savePasswords: true, // offer to save passwords and fill them in on sign-in forms
 
   // Performance (0 = no limit)
   // unloadPanelsAfterMin: closed AI / web panels are unloaded after this many
